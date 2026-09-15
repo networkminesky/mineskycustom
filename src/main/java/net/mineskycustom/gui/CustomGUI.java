@@ -2,6 +2,7 @@ package net.mineskycustom.gui;
 
 import net.mineskycustom.MineSkyCustom;
 import net.mineskycustom.custom.blocks.CustomBlock;
+import net.mineskycustom.custom.crops.CustomCrop;
 import net.mineskycustom.custom.plants.CustomPlant;
 import net.mineskycustom.utils.Utils;
 import org.bukkit.Bukkit;
@@ -66,6 +67,7 @@ public class CustomGUI implements Listener {
 
         contents.addAll(MineSkyCustom.REGISTERED_PLANTS);
         contents.addAll(MineSkyCustom.REGISTERED_BLOCKS);
+        contents.addAll(MineSkyCustom.REGISTERED_CROPS);
 
         final int total = contents.size();
 
@@ -87,6 +89,9 @@ public class CustomGUI implements Listener {
             }
             if(obj instanceof CustomBlock cb) {
                 inv.addItem(cb.getItem().toSpigotItem());
+            }
+            if(obj instanceof CustomCrop cc) {
+                inv.addItem(cc.getItem().toSpigotItem());
             }
 
             currentSlot++;

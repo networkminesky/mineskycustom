@@ -1,6 +1,7 @@
 package net.mineskycustom.custom;
 
 import net.kyori.adventure.text.Component;
+import net.mineskyitems.entities.item.Item;
 import net.mineskyitems.entities.item.ItemHandler;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -31,7 +32,15 @@ public record CustomItem(String name, int model, String material, String minesky
 
     public ItemStack toSpigotItem(final int amount) {
         if(isMineSkyItem()) {
-            ItemStack custom = ItemHandler.getItemById(mineskyItemId).buildStack();
+            ItemStack custom = new ItemStack(Material.IRON_SWORD);
+            Item item = ItemHandler.getItemById(mineskyItemId);
+            if(item != null) {
+                custom = item.buildStack();
+            } else {
+                ItemMeta im = custom.getItemMeta();
+                im.displayName(Component.text(this.mineskyItemId));
+                custom.setItemMeta(im);
+            }
             custom.setAmount(amount);
             return custom;
         } else {

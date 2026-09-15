@@ -10,6 +10,7 @@ import com.sk89q.worldguard.protection.flags.StateFlag;
 import com.sk89q.worldguard.protection.flags.registry.FlagConflictException;
 import com.sk89q.worldguard.protection.flags.registry.FlagRegistry;
 import net.mineskycustom.commands.AdminCommands;
+import net.mineskycustom.custom.crops.CustomCrop;
 import net.mineskycustom.events.DispenserEvents;
 import net.mineskycustom.gui.CustomGUI;
 import net.mineskycustom.custom.blocks.CustomBlock;
@@ -44,6 +45,8 @@ public class MineSkyCustom extends JavaPlugin {
 
     public static File customBlocksFolder = null;
     public static File customPlantsFolder = null;
+    public static File customCropsFolder = null;
+
     public static File vfxFolder = null;
 
     public static HashMap<Player, Integer> blockingTicks = new HashMap<>();
@@ -62,6 +65,8 @@ public class MineSkyCustom extends JavaPlugin {
 
     public static ArrayList<CustomBlock> REGISTERED_BLOCKS = new ArrayList<>();
     public static ArrayList<CustomPlant> REGISTERED_PLANTS = new ArrayList<>();
+    public static ArrayList<CustomCrop>  REGISTERED_CROPS = new ArrayList<>();
+
     public static ArrayList<Machine> REGISTERED_MACHINES = new ArrayList<>();
 
     public static MineSkyCustom getInstance() {
@@ -148,6 +153,12 @@ public class MineSkyCustom extends JavaPlugin {
             l.info("Pasta plants criada!");
         }
 
+        customCropsFolder = new File(getDataFolder(), "crops");
+        if(!customCropsFolder.exists()) {
+            customCropsFolder.mkdir();
+            l.info("Pasta crops criada!");
+        }
+
         if(customBlocksFolder.exists()) {
             for (File f : customBlocksFolder.listFiles()) {
                 final YamlConfiguration config = YamlConfiguration.loadConfiguration(f);
@@ -193,6 +204,21 @@ public class MineSkyCustom extends JavaPlugin {
                 l.info("[PLANTS] Registrando planta: "+ID + ", Sound: "+cb.getPlantProperties().getSound());
 
                 MineSkyCustom.REGISTERED_PLANTS.add(cb);
+            }
+        }
+
+        if(customCropsFolder.exists()) {
+            for (File f : customCropsFolder.listFiles()) {
+                YamlConfiguration config = YamlConfiguration.loadConfiguration(f);
+
+                String ID = f.getName();
+                String formatted = ID.split("\\.")[0].trim();
+
+                CustomCrop cb = new CustomCrop(formatted);
+
+                l.info("[CROPS] Registrando crop: "+ID + ", estágios principais: "+cb.getMain().size());
+
+                MineSkyCustom.REGISTERED_CROPS.add(cb);
             }
         }
 
