@@ -22,6 +22,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.type.NoteBlock;
+import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -35,6 +36,8 @@ import java.util.HashMap;
 import java.util.logging.Logger;
 
 public class MineSkyCustom extends JavaPlugin {
+
+    public static FileConfiguration config;
 
     public static ProtocolManager protocolManager;
 
@@ -64,11 +67,18 @@ public class MineSkyCustom extends JavaPlugin {
         return instance;
     }
 
+    public static double auraSkillsXP = 0.0;
+
     private static final PotionEffect jumpPadEffect = new PotionEffect(PotionEffectType.JUMP_BOOST, 8, 9);
     private static final PotionEffect upgradedJumpPadEffect = new PotionEffect(PotionEffectType.JUMP_BOOST, 8, 46);
 
     @Override
     public void onEnable() {
+        this.saveDefaultConfig();;
+        config = this.getConfig();
+
+        auraSkillsXP = config.getDouble("auraskills-hook.farming-crop-xp", 9.0);
+
         instance = this;
         l = this.getLogger();
 

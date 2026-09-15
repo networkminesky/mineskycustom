@@ -47,6 +47,33 @@ public class DispenserEvents implements Listener {
         }
 
         try {
+            org.bukkit.block.data.type.Dispenser dispenser = (org.bukkit.block.data.type.Dispenser) b.getBlockData();
+            Block relative = b.getRelative(dispenser.getFacing());
+
+            if (stack.getType().name().endsWith("_BUCKET") && stack.getType() != Material.BUCKET) {
+                if (relative.getType() == Material.TRIPWIRE) {
+                    Position originalPos = BukkitHuskClaimsAPI.getInstance().getPosition(b.getLocation());
+                    Position relativePos = BukkitHuskClaimsAPI.getInstance().getPosition(relative.getLocation());
+                    Claim originalClaim = BukkitHuskClaimsAPI.getInstance().getClaimAt(originalPos).orElse(null);
+                    Claim relativeClaim = BukkitHuskClaimsAPI.getInstance().getClaimAt(relativePos).orElse(null);
+
+                    if (originalClaim != relativeClaim) {
+                        e.setCancelled(true);
+                        return;
+                    }
+
+                    if (!CropHandler.breakCrop(null, relative, true)) {
+                        CustomPlant plant = BlockHandler.getCustomPlant(relative);
+                        if (plant != null) {
+                            BlockHandler.breakCustomPlant(null, relative, plant);
+                        } else {
+                            relative.setType(Material.AIR, false);
+                        }
+                    }
+                }
+                return;
+            }
+
             CustomObject object = BlockHandler.getCustomObjectFromItemStack(stack);
             if (!stack.getType().isBlock()) {
                 if (object == null) return;
@@ -54,9 +81,6 @@ public class DispenserEvents implements Listener {
                     return;
                 }
             }
-
-            org.bukkit.block.data.type.Dispenser dispenser = (org.bukkit.block.data.type.Dispenser) b.getBlockData();
-            Block relative = b.getRelative(dispenser.getFacing());
 
             if (!relative.getType().isAir()) {
                 e.setCancelled(true);

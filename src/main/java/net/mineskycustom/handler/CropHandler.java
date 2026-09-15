@@ -7,6 +7,7 @@ import net.mineskycustom.custom.crops.CustomCrop;
 import net.mineskycustom.database.CropDatabase;
 import net.mineskycustom.database.CropDatabase.CropData;
 import net.mineskycustom.database.CropDatabase.CropPos;
+import net.mineskycustom.hooks.AuraHook;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -322,6 +323,8 @@ public class CropHandler {
                         ItemStack dropSeed = crop.getItem().toSpigotItem(seedAmount);
                         baseBlock.getWorld().spawn(dropLoc, Item.class, is -> is.setItemStack(dropSeed));
                     }
+
+                    AuraHook.giveCropXP(player, crop);
                 } else if (crop.getItem() != null) {
                     ItemStack dropSeed = crop.getItem().toSpigotItem(1);
                     baseBlock.getWorld().spawn(dropLoc, Item.class, is -> is.setItemStack(dropSeed));

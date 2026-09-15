@@ -7,6 +7,7 @@ import com.comphenix.protocol.events.PacketEvent;
 import com.comphenix.protocol.wrappers.BlockPosition;
 import com.comphenix.protocol.wrappers.EnumWrappers;
 import com.destroystokyo.paper.event.player.PlayerElytraBoostEvent;
+import io.papermc.paper.event.block.BlockBreakBlockEvent;
 import io.papermc.paper.event.player.PlayerPickBlockEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -36,6 +37,8 @@ import org.bukkit.event.block.*;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityInteractEvent;
+import org.bukkit.event.entity.ItemSpawnEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
@@ -118,18 +121,63 @@ public class InteractEvents implements Listener {
         }
     }
 
-    @EventHandler
-    public void blockFrom(BlockFromToEvent e) {
-        if (e.isCancelled()) return;
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onBlockDropItem(BlockDropItemEvent e) {
+        if (e.getBlockState().getType() == Material.TRIPWIRE) {
+            e.getItems().removeIf(item -> item.getItemStack().getType() == Material.STRING);
+        }
+    }
 
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onItemSpawn(ItemSpawnEvent e) {
+        final Item item = e.getEntity();
+        if (item.getItemStack().getType() == Material.STRING && item.getThrower() == null) {
+            Material mat = item.getLocation().getBlock().getType();
+            if (mat == Material.WATER || mat == Material.TRIPWIRE || mat == Material.AIR || mat == Material.POWDER_SNOW) {
+                e.setCancelled(true);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onBucketEmpty(PlayerBucketEmptyEvent e) {
+        Block b = e.getBlock();
+        if (b.getType() == Material.TRIPWIRE) {
+            if (!CropHandler.breakCrop(null, b, true)) {
+                CustomPlant plant = BlockHandler.getCustomPlant(b);
+                if (plant != null) {
+                    BlockHandler.breakCustomPlant(null, b, plant);
+                } else {
+                    b.setType(Material.AIR, false);
+                }
+            }
+        }
+
+        Block clicked = e.getBlockClicked();
+        if (clicked.getType() == Material.TRIPWIRE) {
+            if (!CropHandler.breakCrop(null, clicked, true)) {
+                CustomPlant plant = BlockHandler.getCustomPlant(clicked);
+                if (plant != null) {
+                    BlockHandler.breakCustomPlant(null, clicked, plant);
+                } else {
+                    clicked.setType(Material.AIR, false);
+                }
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void blockFrom(BlockFromToEvent e) {
         final Block to = e.getToBlock();
         if (to.getType() == Material.TRIPWIRE) {
-            if (CropHandler.breakCrop(null, to, true)) {
-                e.setCancelled(true);
-                return;
+            if (!CropHandler.breakCrop(null, to, true)) {
+                CustomPlant plant = BlockHandler.getCustomPlant(to);
+                if (plant != null) {
+                    BlockHandler.breakCustomPlant(null, to, plant);
+                } else {
+                    to.setType(Material.AIR, false);
+                }
             }
-            e.setCancelled(true);
-            to.setType(Material.AIR);
         }
     }
 
@@ -153,6 +201,24 @@ public class InteractEvents implements Listener {
             Block above = b.getRelative(BlockFace.UP);
             if (above.getType() == Material.TRIPWIRE) {
                 CropHandler.breakCrop(null, above, true);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onBlockBreakBlock(BlockBreakBlockEvent e) {
+        e.getDrops().removeIf(item -> item.getType() == Material.STRING);
+
+        final Block b = e.getBlock();
+        if (b.getType() == Material.TRIPWIRE) {
+            e.getDrops().clear();
+            if (!CropHandler.breakCrop(null, b, true)) {
+                CustomPlant plant = BlockHandler.getCustomPlant(b);
+                if (plant != null) {
+                    BlockHandler.breakCustomPlant(null, b, plant);
+                } else {
+                    b.setType(Material.AIR, false);
+                }
             }
         }
     }
@@ -213,6 +279,16 @@ public class InteractEvents implements Listener {
         if (e.isCancelled()) return;
 
         Block b = e.getBlock();
+
+        if (e.getBlockReplacedState().getType() == Material.TRIPWIRE) {
+            if (!CropHandler.breakCrop(null, b, true)) {
+                CustomPlant plant = BlockHandler.getCustomPlant(b);
+                if (plant != null) {
+                    BlockHandler.breakCustomPlant(null, b, plant);
+                }
+            }
+        }
+
         if (b.getType() == Material.LIGHTNING_ROD) {
             LightningRod r = (LightningRod) b.getBlockData();
 
@@ -429,8 +505,19 @@ public class InteractEvents implements Listener {
         if (hand != EquipmentSlot.HAND) return;
 
         if (action == Action.RIGHT_CLICK_BLOCK) {
+            if (clickedBlock.getType() == Material.TRIPWIRE && item != null && item.getType().name().endsWith("BUCKET") && item.getType() != Material.BUCKET) {
+                if (!CropHandler.breakCrop(null, clickedBlock, true)) {
+                    CustomPlant plant = BlockHandler.getCustomPlant(clickedBlock);
+                    if (plant != null) {
+                        BlockHandler.breakCustomPlant(null, clickedBlock, plant);
+                    } else {
+                        clickedBlock.setType(Material.AIR, false);
+                    }
+                }
+            }
+
             if (clickedBlock.getType() == Material.TRIPWIRE && item != null && item.getType() == Material.BONE_MEAL) {
-                if(!e.isCancelled()) {
+                if (!e.isCancelled()) {
                     if (CropHandler.handleBoneMeal(p, clickedBlock, item, hand)) {
                         e.setCancelled(true);
                         return;
