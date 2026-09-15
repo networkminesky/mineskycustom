@@ -11,6 +11,7 @@ softdepend:
   - "ProtocolLib"
   - "mainframe"
   - "WorldEdit"
+  - "AuraSkills"
   - "WorldGuard"
 
 commands:
