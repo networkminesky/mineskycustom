@@ -430,12 +430,11 @@ public class InteractEvents implements Listener {
 
         if (action == Action.RIGHT_CLICK_BLOCK) {
             if (clickedBlock.getType() == Material.TRIPWIRE && item != null && item.getType() == Material.BONE_MEAL) {
-                if (CropHandler.handleBoneMeal(p, clickedBlock, item, hand)) {
-                    if(e.isCancelled())
+                if(!e.isCancelled()) {
+                    if (CropHandler.handleBoneMeal(p, clickedBlock, item, hand)) {
+                        e.setCancelled(true);
                         return;
-
-                    e.setCancelled(true);
-                    return;
+                    }
                 }
             }
 
