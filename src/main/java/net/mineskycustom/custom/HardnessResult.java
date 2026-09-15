@@ -1,38 +1,20 @@
 package net.mineskycustom.custom;
 
-import org.bukkit.Bukkit;
+public record HardnessResult(int hardness, boolean usingRightTool) {
+    public HardnessResult {
+        if (hardness == 0)
+            hardness = 4;
 
-public class HardnessResult {
+        if (hardness <= -5)
+            hardness = 0;
 
-    private final int hardness;
-    private final boolean usingRightTool;
+        if (hardness <= -3)
+            hardness = 1;
 
-    public HardnessResult(int HardResult, boolean RightTool) {
-        if(HardResult == 0)
-            HardResult = 4;
+        if (hardness == -2)
+            hardness = 2;
 
-        if(HardResult <= -5)
-            HardResult = 0;
-
-        if(HardResult <= -3)
-            HardResult = 1;
-
-        if(HardResult <= -2)
-            HardResult = 2;
-
-        if(HardResult < 0)
-            HardResult = 3;
-
-        this.usingRightTool = RightTool;
-        this.hardness = HardResult;
+        if (hardness < 0)
+            hardness = 3;
     }
-
-    public int getHardness() {
-        return this.hardness;
-    }
-
-    public boolean isUsingRightTool() {
-        return this.usingRightTool;
-    }
-
 }

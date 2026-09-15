@@ -4,13 +4,14 @@ import io.papermc.paper.event.block.BlockPreDispenseEvent;
 import net.mineskycustom.MineSkyCustom;
 import net.mineskycustom.custom.CustomObject;
 import net.mineskycustom.custom.blocks.CustomBlock;
+import net.mineskycustom.custom.crops.CustomCrop;
 import net.mineskycustom.custom.plants.CustomPlant;
 import net.mineskycustom.handler.BlockHandler;
+import net.mineskycustom.handler.CropHandler;
 import net.mineskycustom.handler.InstrumentConverter;
 import net.william278.huskclaims.api.BukkitHuskClaimsAPI;
 import net.william278.huskclaims.claim.Claim;
 import net.william278.huskclaims.position.Position;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Note;
@@ -24,26 +25,21 @@ import org.bukkit.entity.FallingBlock;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.BlockDispenseEvent;
 import org.bukkit.inventory.ItemStack;
 
-import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class DispenserEvents implements Listener {
 
-    private static final Set<org.bukkit.Location> processing = ConcurrentHashMap.newKeySet();
+    private static final Set<Location> processing = ConcurrentHashMap.newKeySet();
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPreDispense(BlockPreDispenseEvent e) {
         final Block b = e.getBlock();
         final ItemStack stack = e.getItemStack();
 
-        if (b.getType() != Material.DISPENSER)
-            return;
+        if (b.getType() != Material.DISPENSER) return;
 
         if (!processing.add(b.getLocation())) {
             e.setCancelled(true);
@@ -53,10 +49,10 @@ public class DispenserEvents implements Listener {
         try {
             CustomObject object = BlockHandler.getCustomObjectFromItemStack(stack);
             if (!stack.getType().isBlock()) {
-                if (object == null)
+                if (object == null) return;
+                else if (object.isCustomBlock() && (object.getObject() instanceof CustomBlock cb && cb.getOrientedValues() != null)) {
                     return;
-                else if (object.isCustomBlock() && (object.getObject() instanceof CustomBlock cb && cb.getOrientedValues() != null))
-                    return;
+                }
             }
 
             org.bukkit.block.data.type.Dispenser dispenser = (org.bukkit.block.data.type.Dispenser) b.getBlockData();
@@ -100,6 +96,15 @@ public class DispenserEvents implements Listener {
                 return;
             }
 
+            if (object != null && object.isCustomCrop()) {
+                CustomCrop crop = (CustomCrop) object.getObject();
+                Block below = relative.getRelative(BlockFace.DOWN);
+                if (below.getType() == Material.FARMLAND && relative.getType().isAir()) {
+                    CropHandler.plantCrop(null, below, relative, crop, stack, null);
+                }
+                return;
+            }
+
             Material base = (object == null) ? stack.getType() :
                     (object.isCustomBlock() ? Material.NOTE_BLOCK : Material.TRIPWIRE);
 
@@ -114,7 +119,7 @@ public class DispenserEvents implements Listener {
                     nb.setNote(new Note(cb.getNote()));
                     relative.setBlockData(nb, false);
                     relative.getWorld().playSound(relative.getLocation(), cb.getProperties().getSound() + ".place", 1, 0.8F);
-                } else {
+                } else if (object.isCustomPlant()) {
                     CustomPlant cb = (CustomPlant) object.getObject();
                     Tripwire tr = (Tripwire) baseData;
                     BlockHandler.modifyTripwire(tr, cb);

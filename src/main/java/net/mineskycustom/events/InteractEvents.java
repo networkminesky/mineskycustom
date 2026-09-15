@@ -7,54 +7,42 @@ import com.comphenix.protocol.events.PacketEvent;
 import com.comphenix.protocol.wrappers.BlockPosition;
 import com.comphenix.protocol.wrappers.EnumWrappers;
 import com.destroystokyo.paper.event.player.PlayerElytraBoostEvent;
-import com.sk89q.worldedit.bukkit.BukkitAdapter;
-import com.sk89q.worldguard.LocalPlayer;
-import com.sk89q.worldguard.WorldGuard;
-import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
-import com.sk89q.worldguard.protection.ApplicableRegionSet;
-import com.sk89q.worldguard.protection.regions.RegionContainer;
-import com.sk89q.worldguard.protection.regions.RegionQuery;
 import io.papermc.paper.event.player.PlayerPickBlockEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.mineskycustom.MineSkyCustom;
 import net.mineskycustom.custom.CustomObject;
 import net.mineskycustom.custom.blocks.CustomBlock;
-import net.mineskycustom.custom.codeditems.ThrowableItemHandler;
+import net.mineskycustom.custom.crops.CustomCrop;
 import net.mineskycustom.custom.plants.CustomPlant;
 import net.mineskycustom.custom.plants.CustomPlantProperties;
+import net.mineskycustom.database.CropDatabase;
 import net.mineskycustom.handler.ActionHandler;
 import net.mineskycustom.handler.BlockHandler;
+import net.mineskycustom.handler.CropHandler;
 import net.mineskycustom.utils.Utils;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Bisected;
-import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.type.*;
 import org.bukkit.craftbukkit.CraftWorld;
-import org.bukkit.craftbukkit.inventory.CraftItemStack;
 import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.*;
-import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
-import org.bukkit.event.entity.EntityToggleGlideEvent;
-import org.bukkit.event.inventory.*;
+import org.bukkit.event.entity.EntityInteractEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 
@@ -64,7 +52,17 @@ import java.util.UUID;
 public class InteractEvents implements Listener {
 
     private static ArrayList<UUID> duplicateFixer = new ArrayList<>();
-    private static ArrayList<UUID> forcePlace = new ArrayList<>();
+    public static final SoundGroup WOOD = Material.OAK_LOG.createBlockData().getSoundGroup();
+
+    @EventHandler
+    public void onChunkLoad(ChunkLoadEvent e) {
+        CropHandler.onChunkLoad(e.getWorld(), e.getChunk().getX(), e.getChunk().getZ());
+    }
+
+    @EventHandler
+    public void onChunkUnload(ChunkUnloadEvent e) {
+        CropHandler.onChunkUnload(e.getWorld(), e.getChunk().getX(), e.getChunk().getZ());
+    }
 
     @EventHandler
     public void onNotePlay(NotePlayEvent e) {
@@ -76,46 +74,19 @@ public class InteractEvents implements Listener {
         BlockHandler.hasblocksregistered.remove(e.getPlayer().getUniqueId());
     }
 
-    /*@EventHandler(priority = EventPriority.HIGHEST)
-    public void onBlockPhysics(BlockPhysicsEvent event) {
-        Block aboveBlock = event.getBlock().getLocation().add(0, 1, 0).getBlock();
-        if (aboveBlock.getType() == Material.NOTE_BLOCK) {
-            updateAndCheck(event.getBlock().getLocation());
-            event.setCancelled(true);
-            // aboveBlock.getState().update(true, true);
-        }
-        try {
-            if (event.getBlock().getType() == Material.NOTE_BLOCK)
-                event.setCancelled(true);
-            if (event.getBlock().getType().toString().toLowerCase().contains("sign"))
-                return;
-            if (event.getBlock().getType() != Material.LECTERN) // (resolvendo bug com griefprevention)
-                event.getBlock().getState().update(true, false);
-        } catch(Exception ex) {}
-    }*/
     @EventHandler(priority = EventPriority.LOWEST)
     private void onBlockPhysics(BlockPhysicsEvent event) {
         Block b = event.getBlock(),
-                topBlock = b.getRelative(BlockFace.UP),       // Block (y + 1)
-                bottomBlock = b.getRelative(BlockFace.DOWN);  // Block (y - 1)
+                topBlock = b.getRelative(BlockFace.UP),
+                bottomBlock = b.getRelative(BlockFace.DOWN);
 
-        if(BlockHandler.canBlockBeCustom(b) || b.getType() == Material.TRIPWIRE_HOOK) {
+        if (BlockHandler.canBlockBeCustom(b) || b.getType() == Material.TRIPWIRE_HOOK) {
             event.setCancelled(true);
         }
 
-        /*if(b.getType() == Material.TRIPWIRE) {
-            Tripwire wire = (Tripwire) b.getBlockData();
-            wire.getAllowedFaces().forEach(face -> {
-                Block novo = b.getRelative(face);
-                Bukkit.broadcastMessage("checking: "+face);
-                updateAndCheck(novo.getLocation());
-            });
-        }*/
-
         if (topBlock.getType() == Material.NOTE_BLOCK) {
             updateAndCheck(b.getLocation());
-            if (Tag.DOORS.isTagged(b.getType()) && b.getBlockData() instanceof Door) {
-                Door data = (Door) b.getBlockData();
+            if (Tag.DOORS.isTagged(b.getType()) && b.getBlockData() instanceof Door data) {
                 if (!data.getHalf().equals(Bisected.Half.TOP)) return;
                 Door d = (Door) bottomBlock.getBlockData();
                 d.setOpen(data.isOpen());
@@ -123,36 +94,66 @@ public class InteractEvents implements Listener {
                 bottomBlock.getState().update(true, false);
             }
             event.setCancelled(true);
-            if (!Tag.SIGNS.isTagged(b.getType()) && !b.getType().equals(Material.LECTERN) && !b.getType().toString().contains("BEE"))
+            if (!Tag.SIGNS.isTagged(b.getType()) && !b.getType().equals(Material.LECTERN) && !b.getType().toString().contains("BEE")) {
                 b.getState().update(true, false);
+            }
         }
     }
 
     @EventHandler
     public void onPower(BlockRedstoneEvent e) {
-        if(BlockHandler.canBlockBeCustom(e.getBlock())) {
+        if (BlockHandler.canBlockBeCustom(e.getBlock())) {
             e.setNewCurrent(e.getOldCurrent());
         }
     }
 
     public void updateAndCheck(Location loc) {
         Block b = loc.getBlock().getRelative(BlockFace.UP);
-        if (b.getType() == Material.NOTE_BLOCK)
+        if (b.getType() == Material.NOTE_BLOCK) {
             b.getState().update(true, true);
+        }
         Block nextBlock = b.getRelative(BlockFace.UP);
-        if (nextBlock.getType() == Material.NOTE_BLOCK)
+        if (nextBlock.getType() == Material.NOTE_BLOCK) {
             updateAndCheck(b.getLocation());
+        }
     }
 
     @EventHandler
     public void blockFrom(BlockFromToEvent e) {
-        if(e.isCancelled())
-            return;
+        if (e.isCancelled()) return;
 
         final Block to = e.getToBlock();
-        if(to.getType() == Material.TRIPWIRE) {
+        if (to.getType() == Material.TRIPWIRE) {
+            if (CropHandler.breakCrop(null, to, true)) {
+                e.setCancelled(true);
+                return;
+            }
             e.setCancelled(true);
             to.setType(Material.AIR);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onTrample(PlayerInteractEvent e) {
+        if (e.getAction() == Action.PHYSICAL && e.getClickedBlock() != null) {
+            Block b = e.getClickedBlock();
+            if (b.getType() == Material.FARMLAND) {
+                Block above = b.getRelative(BlockFace.UP);
+                if (above.getType() == Material.TRIPWIRE) {
+                    CropHandler.breakCrop(e.getPlayer(), above, true);
+                }
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onEntityTrample(EntityInteractEvent e) {
+        Block b = e.getBlock();
+        if (b.getType() == Material.FARMLAND) {
+            Block above = b.getRelative(BlockFace.UP);
+            if (above.getType() == Material.TRIPWIRE) {
+                CropHandler.breakCrop(null, above, true);
+            }
         }
     }
 
@@ -161,35 +162,42 @@ public class InteractEvents implements Listener {
         final Block b = e.getBlock();
         final Player p = e.getPlayer();
 
-        if(e.isCancelled())
-            return;
+        if (e.isCancelled()) return;
 
-        if(b.getType() == Material.NOTE_BLOCK
-                && p.getGameMode() == GameMode.CREATIVE) {
+        boolean canDrop = e.isDropItems() && (p == null || p.getGameMode() != GameMode.CREATIVE);
+
+        Block above = b.getRelative(BlockFace.UP);
+        if (above.getType() == Material.TRIPWIRE && b.getType() == Material.FARMLAND) {
+            CropHandler.breakCrop(p, above, canDrop);
+        }
+
+        if (b.getType() == Material.NOTE_BLOCK && p.getGameMode() == GameMode.CREATIVE) {
             final CustomBlock customBlock = BlockHandler.getCustomBlock((NoteBlock) b.getBlockData());
-            if(customBlock != null) {
+            if (customBlock != null) {
                 BlockHandler.breakOrientedValues(customBlock, b, b.getLocation());
                 return;
             }
         }
 
-        if(b.getType() == Material.NOTE_BLOCK
-                && e.isDropItems()
-                && p.getGameMode() != GameMode.CREATIVE) {
+        if (b.getType() == Material.NOTE_BLOCK && e.isDropItems() && p.getGameMode() != GameMode.CREATIVE) {
             e.setCancelled(true);
             return;
         }
 
-        if(b.getType() == Material.BARRIER
-        && p.getGameMode() == GameMode.CREATIVE /*duh*/) {
+        if (b.getType() == Material.BARRIER && p.getGameMode() == GameMode.CREATIVE) {
             BlockHandler.BlockEntry custom = BlockHandler.findCustomBlockFromFake(b.getLocation(), b);
-            if(custom != null)
+            if (custom != null) {
                 BlockHandler.breakCustomBlock(p, e.getPlayer().getInventory().getItemInMainHand(), custom.block(), custom.customBlock(), true, false);
+            }
             return;
         }
 
-        if(b.getType() == Material.TRIPWIRE) {
+        if (b.getType() == Material.TRIPWIRE) {
             e.setDropItems(false);
+
+            if (CropHandler.breakCrop(p, b, canDrop)) {
+                return;
+            }
 
             for (CustomPlant rb : MineSkyCustom.REGISTERED_PLANTS) {
                 if (rb.isSame(b)) {
@@ -197,20 +205,15 @@ public class InteractEvents implements Listener {
                     return;
                 }
             }
-
-            //e.setCancelled(true);
-            //b.setType(Material.AIR, false);
-            //Bukkit.broadcastMessage("cancelou");
         }
     }
 
     @EventHandler(priority = EventPriority.LOW)
     public void onBlockPlace(BlockPlaceEvent e) {
-        if(e.isCancelled())
-            return;
+        if (e.isCancelled()) return;
 
         Block b = e.getBlock();
-        if(b.getType() == Material.LIGHTNING_ROD) {
+        if (b.getType() == Material.LIGHTNING_ROD) {
             LightningRod r = (LightningRod) b.getBlockData();
 
             for (BlockFace f : Utils.blockfaces) {
@@ -226,50 +229,37 @@ public class InteractEvents implements Listener {
             }
         }
 
-        if(b.getType() == Material.TRIPWIRE) {
-
+        if (b.getType() == Material.TRIPWIRE) {
             Tripwire wire = (Tripwire) b.getBlockData();
-            wire.getAllowedFaces().forEach(a -> {
-                wire.setFace(a, false);
-            });
+            wire.getAllowedFaces().forEach(a -> wire.setFace(a, false));
             wire.setDisarmed(false);
             wire.setPowered(false);
-
             b.setBlockData(wire, false);
-
         }
 
-        if(b.getType() == Material.TRIPWIRE_HOOK) {
-
+        if (b.getType() == Material.TRIPWIRE_HOOK) {
             TripwireHook wire = (TripwireHook) b.getBlockData();
             wire.setAttached(false);
-
             b.setBlockData(wire);
-
         }
     }
 
     @EventHandler
     public void damage(EntityDamageEvent e) {
-        if(e.getEntityType() != EntityType.PLAYER)
-            return;
-
-        if(e.getCause() != EntityDamageEvent.DamageCause.FALL)
-            return;
+        if (e.getEntityType() != EntityType.PLAYER) return;
+        if (e.getCause() != EntityDamageEvent.DamageCause.FALL) return;
 
         Block b = e.getEntity().getLocation().getBlock().getRelative(BlockFace.DOWN);
 
-        if(b.getType() == Material.NOTE_BLOCK) {
-            if(b.getBlockData() instanceof NoteBlock nb) {
-                if(nb.getInstrument() == Instrument.BANJO) {
-                    int note = nb.getNote().getId();
-                    final float calculated = (e.getEntity().getFallDistance());
-                    if (note == 8 || note == 9) {
-                        e.setCancelled(true);
-                        e.getEntity().setFallDistance(calculated);
-                        b.getWorld().playSound(b.getLocation(), "block.slime_block.fall", 1, 0f);
-                        e.getEntity().setVelocity(new Vector(0, (calculated/10f), 0));
-                    }
+        if (b.getType() == Material.NOTE_BLOCK && b.getBlockData() instanceof NoteBlock nb) {
+            if (nb.getInstrument() == Instrument.BANJO) {
+                int note = nb.getNote().getId();
+                final float calculated = (e.getEntity().getFallDistance());
+                if (note == 8 || note == 9) {
+                    e.setCancelled(true);
+                    e.getEntity().setFallDistance(calculated);
+                    b.getWorld().playSound(b.getLocation(), "block.slime_block.fall", 1, 0f);
+                    e.getEntity().setVelocity(new Vector(0, (calculated / 10f), 0));
                 }
             }
         }
@@ -282,162 +272,91 @@ public class InteractEvents implements Listener {
 
         ItemStack spigotItem = null;
 
-        if(b.getType() == Material.NOTE_BLOCK) {
+        if (b.getType() == Material.NOTE_BLOCK) {
             final CustomBlock customBlock = BlockHandler.getCustomBlock((NoteBlock) b.getBlockData());
-            if(customBlock != null) {
+            if (customBlock != null) {
                 spigotItem = customBlock.getItem().toSpigotItem();
             }
-        } else if(b.getType() == Material.TRIPWIRE) {
-            // Tripwire
-            for(CustomPlant cp : MineSkyCustom.REGISTERED_PLANTS) {
-                if(cp.isSame(b))
-                    spigotItem = cp.getItem().toSpigotItem();
+        } else if (b.getType() == Material.TRIPWIRE) {
+            CropDatabase.CropData cropData = CropHandler.getCropData(b);
+            if (cropData == null) {
+                cropData = CropHandler.getCropData(b.getRelative(BlockFace.DOWN));
+            }
+
+            if (cropData != null) {
+                CustomCrop crop = CropHandler.getCropById(cropData.cropId());
+                if (crop != null && crop.getItem() != null) {
+                    spigotItem = crop.getItem().toSpigotItem();
+                }
+            } else {
+                CustomCrop unloggedCrop = CropHandler.getCropFromTripwire(b);
+                if (unloggedCrop != null && unloggedCrop.getItem() != null) {
+                    spigotItem = unloggedCrop.getItem().toSpigotItem();
+                }
+            }
+
+            if (spigotItem == null) {
+                for (CustomPlant cp : MineSkyCustom.REGISTERED_PLANTS) {
+                    if (cp.isSame(b)) {
+                        spigotItem = cp.getItem().toSpigotItem();
+                    }
+                }
             }
         }
 
-        if(spigotItem != null) {
+        if (spigotItem != null) {
             e.setCancelled(true);
             final PlayerInventory inventory = p.getInventory();
 
-            if(inventory.containsAtLeast(spigotItem, 1)) {
-                for(int i = 0; i < 9; i++) {
+            if (inventory.containsAtLeast(spigotItem, 1)) {
+                for (int i = 0; i < 9; i++) {
                     final ItemStack itemStack = inventory.getItem(i);
-                    if(itemStack != null && itemStack.isSimilar(spigotItem)) {
+                    if (itemStack != null && itemStack.isSimilar(spigotItem)) {
                         p.getInventory().setHeldItemSlot(i);
                         return;
                     }
                 }
             }
 
-            if(p.getGameMode() != GameMode.CREATIVE)
-                return;
+            if (p.getGameMode() != GameMode.CREATIVE) return;
 
             p.getInventory().setHeldItemSlot(e.getTargetSlot());
             p.getInventory().setItem(e.getTargetSlot(), spigotItem);
-            return;
         }
     }
 
-    /* REMOVE LEGACY
-    @EventHandler
-    public void onItem(InventoryCreativeEvent e) {
-        Player p = (Player)e.getWhoClicked();
-        ItemStack cursor = e.getCursor();
-
-        if(e.getAction()
-        == InventoryAction.PLACE_ALL
-        && e.getClick() == ClickType.CREATIVE
-        && p.getOpenInventory().getType() == InventoryType.CREATIVE
-        && BlockHandler.canBlockBeCustom(cursor.getType())) {
-            RayTraceResult result = p.rayTraceBlocks(4.9);
-            if(result != null && result.getHitBlock() != null &&
-                    BlockHandler.canBlockBeCustom(result.getHitBlock())) {
-
-                final Block hitblock = result.getHitBlock();
-                ItemStack spigotItem = null;
-
-                if(hitblock.getType() == Material.NOTE_BLOCK) {
-                    for(CustomBlock cb : MineSkyCustom.REGISTERED_BLOCKS) {
-                        if(cb.isSame(hitblock))
-                            spigotItem = cb.getItem().createMineSkyItem().toSpigotItem();
-                    }
-
-                } else {
-                    // Tripwire
-                    for(CustomPlant cp : MineSkyCustom.REGISTERED_PLANTS) {
-                        if(cp.isSame(hitblock))
-                            spigotItem = cp.getItem().createMineSkyItem().toSpigotItem();
-                    }
-
-                }
-
-                if(spigotItem == null)
-                    return;
-
-                boolean alterouAlgo = false;
-
-                for(int slot = 0; slot < 35; slot++) {
-                    ItemStack item = p.getInventory().getItem(slot);
-                    if(item != null) {
-                        if(item.isSimilar(spigotItem)) {
-
-                            e.setCancelled(true);
-
-                            spigotItem.setAmount(item.getAmount());
-
-                            if(slot <= 8) {
-                                p.getInventory().setHeldItemSlot(slot);
-                                return;
-                            }
-
-
-                            if(p.getInventory().getItemInMainHand().getType().isAir()) {
-
-                                p.getInventory().setItem(slot, null);
-
-                                p.getInventory().setItemInMainHand(spigotItem);
-
-                            } else {}
-                            return;
-                        }
-                    }
-                }
-
-                e.setCancelled(true);
-
-                if(p.getInventory().getItemInMainHand().getType().isAir()) {
-                    p.getInventory().setItemInMainHand(spigotItem);
-                } else {
-                    if(p.getInventory().firstEmpty() == -1) {
-                        p.getInventory().setItemInMainHand(spigotItem);
-                    } else {
-                        if(p.getInventory().firstEmpty() <= 8) {
-                            p.getInventory().addItem(spigotItem);
-                            p.getInventory().setHeldItemSlot(e.getSlot());
-                        } else {
-                            final ItemStack actualItem = e.getCurrentItem();
-                            p.getInventory().addItem(actualItem);
-                            p.getInventory().setItemInMainHand(spigotItem);
-                        }
-                    }
-
-                    p.getInventory().setItemInMainHand(spigotItem);
-                }
-            }
-        }
-    }*/
-
     @EventHandler
     public void onBreak(BlockExplodeEvent e) {
-        if(e.getBlock().getType().equals(Material.NOTE_BLOCK)) {
+        if (e.getBlock().getType().equals(Material.NOTE_BLOCK)) {
             e.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.NORMAL)
     public void onBreak(EntityExplodeEvent e) {
-        if(!e.getExplosionResult().name().contains("DESTROY"))
-            return;
-
-        if(e.isCancelled())
-            return;
+        if (!e.getExplosionResult().name().contains("DESTROY")) return;
+        if (e.isCancelled()) return;
 
         e.blockList().removeIf((b) -> {
             boolean is = b.getType() == Material.NOTE_BLOCK || b.getType() == Material.TRIPWIRE;
-            if(b.getType() == Material.NOTE_BLOCK) {
+            if (b.getType() == Material.NOTE_BLOCK) {
                 CustomBlock custom = BlockHandler.getCustomBlock(b);
-                if(custom == null) return false;
+                if (custom == null) return false;
 
-                if(custom.getProperties().getHardness() > 120) {
+                if (custom.getProperties().getHardness() > 120) {
                     return true;
                 }
 
                 b.setType(Material.AIR, true);
                 BlockHandler.breakCustomBlock(null, null, b, custom, true, true);
             }
-            if(b.getType() == Material.TRIPWIRE) {
+            if (b.getType() == Material.TRIPWIRE) {
+                if (CropHandler.breakCrop(null, b, true)) {
+                    return true;
+                }
+
                 CustomPlant custom = BlockHandler.getCustomPlant(b);
-                if(custom == null) return false;
+                if (custom == null) return false;
 
                 b.setType(Material.AIR, true);
                 BlockHandler.breakCustomPlant(null, b, custom);
@@ -448,20 +367,22 @@ public class InteractEvents implements Listener {
 
     @EventHandler(priority = EventPriority.NORMAL)
     public void onPiston(BlockPistonExtendEvent e) {
-        if(e.isCancelled())
-            return;
+        if (e.isCancelled()) return;
 
-        for(Block block : e.getBlocks()) {
-            if(block.getType() == Material.TRIPWIRE) {
+        for (Block block : e.getBlocks()) {
+            if (block.getType() == Material.TRIPWIRE) {
+                if (CropHandler.breakCrop(null, block, true)) {
+                    continue;
+                }
                 CustomPlant plant = BlockHandler.getCustomPlant(block);
-                if(plant != null) {
+                if (plant != null) {
                     BlockHandler.breakCustomPlant(null, block, plant);
                 }
             }
 
-            if(block.getType() == Material.NOTE_BLOCK) {
+            if (block.getType() == Material.NOTE_BLOCK) {
                 CustomBlock custom = BlockHandler.getCustomBlock(block);
-                if(custom != null && custom.getOrientedValues() != null) {
+                if (custom != null && custom.getOrientedValues() != null) {
                     e.setCancelled(true);
                     return;
                 }
@@ -469,92 +390,23 @@ public class InteractEvents implements Listener {
         }
     }
 
-    /*@EventHandler
-    public void onPiston(BlockPistonRetractEvent e) {
-        if(e.isCancelled())
-            return;
-
-        for(Block block : e.getBlocks()) {
-            if(block.getType() == Material.NOTE_BLOCK) {
-                e.setCancelled(true);
-                return;
-            }
-        }
-    }*/
-
     @EventHandler
     public void onElytraBoost(PlayerElytraBoostEvent event) {
         Player player = event.getPlayer();
 
-        if(player.getCooldown(Material.FIREWORK_ROCKET) > 0) {
+        if (player.getCooldown(Material.FIREWORK_ROCKET) > 0) {
             event.setCancelled(true);
             return;
         }
 
         if (player.isGliding()) {
-            player.setVelocity(new Vector(0,0,0));
+            player.setVelocity(new Vector(0, 0, 0));
             player.setCooldown(Material.FIREWORK_ROCKET, 90);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInteract(PlayerInteractEvent e) {
-        // VFX GROUP PLAYER
-        /*
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                if(e.hasItem()
-                        && e.getHand() == EquipmentSlot.HAND) {
-
-                    ItemStack it = e.getItem();
-                    net.minecraft.world.item.ItemStack nmsItem = CraftItemStack.asNMSCopy(it);
-                    CompoundTag tag = nmsItem.getOrCreateTag();
-
-                    // mmoitems hook
-                    if(tag != null && tag.contains("MMOITEMS_ITEM_TYPE")
-                    && e.getAction().name().contains("LEFT")) {
-                        String mmoItemsType = tag.getString("MMOITEMS_ITEM_TYPE");
-                        if(mmoItemsType.equals("SWORD") || mmoItemsType.equals("KATANA")) {
-                            VFXHandler.playVFXGroup(VFXHandler.getVFXGroupByID("ESPADA_INICIAL"), e.getPlayer().getLocation());
-                            return;
-                        }
-
-                        if(mmoItemsType.equals("SPEAR")) {
-                            VFXHandler.playVFXGroup(VFXHandler.getVFXGroupByID("LANCA_INICIAL"), e.getPlayer().getLocation());
-                            return;
-                        }
-                    }
-
-                    if(tag != null && tag.contains("mineskyvfx")) {
-                        if(tag.getString("mineskyvfx_method").equals("interaction")
-                        || (tag.getString("mineskyvfx_method").equals("damage_and_interaction")
-                              && e.getAction().name().contains("LEFT_"))) {
-                            String vfx = tag.getString("mineskyvfx");
-                            VFXHandler.playVFXGroup(VFXHandler.getVFXGroupByID(vfx), e.getPlayer().getLocation());
-                            return;
-                        }
-
-                        if(tag.getString("mineskyvfx_method").equals("interaction_leftclick") &&
-                                e.getAction().name().contains("LEFT")) {
-                            String vfx = tag.getString("mineskyvfx");
-                            VFXHandler.playVFXGroup(VFXHandler.getVFXGroupByID(vfx), e.getPlayer().getLocation());
-                            return;
-                        }
-
-                        if(tag.getString("mineskyvfx_method").equals("interaction_rightclick") &&
-                                e.getAction().name().contains("RIGHT")) {
-                            String vfx = tag.getString("mineskyvfx");
-                            VFXHandler.playVFXGroup(VFXHandler.getVFXGroupByID(vfx), e.getPlayer().getLocation());
-                            return;
-                        }
-                    }
-                }
-            }
-            // trocando pra main thread pq ta bugando
-        }.runTask(MineSkyCustom.getInstance());
-        */
-
         final @Nullable ItemStack item = e.getItem();
         final Action action = e.getAction();
         final Player p = e.getPlayer();
@@ -577,15 +429,22 @@ public class InteractEvents implements Listener {
         if (hand != EquipmentSlot.HAND) return;
 
         if (action == Action.RIGHT_CLICK_BLOCK) {
-            // Action handler
-            if(clickedBlock.getType() == Material.NOTE_BLOCK) {
+            if (clickedBlock.getType() == Material.TRIPWIRE && item != null && item.getType() == Material.BONE_MEAL) {
+                if (CropHandler.handleBoneMeal(p, clickedBlock, item, hand)) {
+                    if(e.isCancelled())
+                        return;
+
+                    e.setCancelled(true);
+                    return;
+                }
+            }
+
+            if (clickedBlock.getType() == Material.NOTE_BLOCK) {
                 final CustomBlock customBlock = BlockHandler.getCustomBlock((NoteBlock) clickedBlock.getBlockData());
 
                 if (customBlock != null && !customBlock.getProperties().getAction().isEmpty()) {
-                    if(item == null || (!p.isSneaking())) {
-                        if(duplicateFixer(p))
-                            return;
-
+                    if (item == null || (!p.isSneaking())) {
+                        if (duplicateFixer(p)) return;
                         e.setCancelled(true);
                         ActionHandler.executeAction(p, customBlock.getProperties().getAction(), clickedBlock, customBlock);
                         return;
@@ -593,23 +452,20 @@ public class InteractEvents implements Listener {
                 }
             }
 
-            // handle interactions in fake-blocks
-            if(clickedBlock.getType() == Material.BARRIER) {
-                if(p.isSneaking()) return;
+            if (clickedBlock.getType() == Material.BARRIER) {
+                if (p.isSneaking()) return;
 
                 BlockHandler.BlockEntry entry = BlockHandler.findCustomBlockFromFake(clickedBlock.getLocation(), clickedBlock);
-                if(entry != null) {
-                    if(!entry.customBlock().getProperties().getAction().isEmpty()) {
-                        e.setCancelled(true);
-                        BlockHandler.armSwingAnimation(p); // force arm swing because it's not a note_block
-                        ActionHandler.executeAction(p, entry.customBlock().getProperties().getAction(), clickedBlock, entry.customBlock());
-                        return;
-                    }
+                if (entry != null && !entry.customBlock().getProperties().getAction().isEmpty()) {
+                    e.setCancelled(true);
+                    BlockHandler.armSwingAnimation(p);
+                    ActionHandler.executeAction(p, entry.customBlock().getProperties().getAction(), clickedBlock, entry.customBlock());
+                    return;
                 }
             }
 
             if (item != null) {
-                if(BlockHandler.getCustomObjectFromItemStack(item) != null && duplicateFixer(p)) {
+                if (BlockHandler.getCustomObjectFromItemStack(item) != null && duplicateFixer(p)) {
                     e.setCancelled(true);
                     return;
                 }
@@ -626,9 +482,7 @@ public class InteractEvents implements Listener {
                                 placeBl.getLocation().add(0.5, 0.5, 0.5), 0.5, 0.5, 0.5
                         ).isEmpty();
 
-                        if(!p.isSneaking()
-                        && !hasNearbyEntities
-                        && placeBl.getType().isAir()) {
+                        if (!p.isSneaking() && !hasNearbyEntities && placeBl.getType().isAir()) {
                             p.setSneaking(true);
                             p.getScheduler().runDelayed(MineSkyCustom.getInstance(), (task) -> p.setSneaking(false), null, 2);
 
@@ -648,12 +502,21 @@ public class InteractEvents implements Listener {
                     p.getAttribute(Attribute.BLOCK_BREAK_SPEED).setBaseValue(1.0);
                 }
 
-                if(Utils.isInteractable(clickedBlock.getType())
-                        && !p.isSneaking())
-                    return;
+                if (Utils.isInteractable(clickedBlock.getType()) && !p.isSneaking()) return;
 
                 final CustomObject object = BlockHandler.getCustomObjectFromItemStack(item);
                 if (object == null) return;
+
+                if (object.isCustomCrop()) {
+                    if (clickedBlock.getType() != Material.FARMLAND || e.getBlockFace() != BlockFace.UP) {
+                        e.setCancelled(true);
+                        return;
+                    }
+
+                    e.setCancelled(true);
+                    CropHandler.plantCrop(p, clickedBlock, placeBl, (CustomCrop) object.getObject(), item, hand);
+                    return;
+                }
 
                 final Material pm = placeBl.getType();
                 final boolean canPlace = pm.isAir() || (!pm.isSolid() && !pm.isBlock() && !pm.isOccluding() && !Utils.isInteractable(pm));
@@ -670,14 +533,14 @@ public class InteractEvents implements Listener {
 
                     if (hasLivingEntity) return;
 
-                    if(clickedBlock.getType() != Material.NOTE_BLOCK) {
+                    if (clickedBlock.getType() != Material.NOTE_BLOCK) {
                         BlockHandler.armSwingAnimation(p);
                     }
 
                     e.setCancelled(true);
                     BlockHandler.placeCustomBlock(p, (CustomBlock) object.getObject(), clickedBlock, placeBl, item, hand);
                     return;
-                } else {
+                } else if (object.isCustomPlant()) {
                     final Block below = placeBl.getRelative(BlockFace.DOWN);
                     final CustomPlant cp = (CustomPlant) object.getObject();
                     final CustomPlantProperties cpp = cp.getPlantProperties();
@@ -716,7 +579,7 @@ public class InteractEvents implements Listener {
     public static boolean duplicateFixer(Player player) {
         boolean contains = duplicateFixer.contains(player.getUniqueId());
 
-        if(!contains) {
+        if (!contains) {
             duplicateFixer.add(player.getUniqueId());
             player.getScheduler().runDelayed(MineSkyCustom.getInstance(), (task) -> {
                 duplicateFixer.remove(player.getUniqueId());
@@ -731,9 +594,6 @@ public class InteractEvents implements Listener {
         return w.getRawBrightness(pos, 0);
     }
 
-    public static final SoundGroup WOOD = Material.OAK_LOG.createBlockData().getSoundGroup();
-
-    // ProtocolLib
     public static void registerDigEvent() {
         MineSkyCustom.protocolManager.addPacketListener(
                 new PacketAdapter(MineSkyCustom.getInstance(), ListenerPriority.NORMAL,
@@ -747,10 +607,8 @@ public class InteractEvents implements Listener {
                         final Location bdL = new Location(p.getWorld(), l.getX(), l.getY(), l.getZ());
                         Bukkit.getRegionScheduler().run(MineSkyCustom.getInstance(), bdL, (task) -> {
                             Block bd = bdL.getBlock();
-                            if(bd.isEmpty() || !p.isOnline() || p.getGameMode() != GameMode.SURVIVAL)
-                                return;
+                            if (bd.isEmpty() || !p.isOnline() || p.getGameMode() != GameMode.SURVIVAL) return;
                             EnumWrappers.PlayerDigType type = e.getPacket().getPlayerDigTypes().read(0);
-                            //BlockPos bp = new BlockPos(bd.getX(), bd.getY(), bd.getZ());
 
                             switch (type) {
                                 case STOP_DESTROY_BLOCK:
@@ -760,14 +618,12 @@ public class InteractEvents implements Listener {
                                     break;
                                 }
                                 case START_DESTROY_BLOCK: {
-                                    // Bukkit.broadcastMessage("START DESTROY");
                                     if (bd.getType() != Material.NOTE_BLOCK) {
                                         p.getScheduler().run(MineSkyCustom.getInstance(), (playerTask) -> {
-                                            //p.removePotionEffect(PotionEffectType.MINING_FATIGUE);
                                             p.getAttribute(Attribute.BLOCK_BREAK_SPEED).setBaseValue(1);
                                         }, null);
 
-                                        if(bd.getBlockSoundGroup().equals(WOOD)) {
+                                        if (bd.getBlockSoundGroup().equals(WOOD)) {
                                             BlockHandler.playerBreakingWood(p, bd);
                                             return;
                                         }
@@ -775,10 +631,10 @@ public class InteractEvents implements Listener {
                                         return;
                                     }
 
-                                    NoteBlock noteBlock = (NoteBlock)bd.getBlockData();
+                                    NoteBlock noteBlock = (NoteBlock) bd.getBlockData();
                                     CustomBlock customBlock = BlockHandler.getCustomBlock(noteBlock);
 
-                                    if(customBlock != null) {
+                                    if (customBlock != null) {
                                         p.getAttribute(Attribute.BLOCK_BREAK_SPEED).setBaseValue(0);
                                         BlockHandler.playerTryingToBreak(p, e.getPlayer().getInventory().getItemInMainHand(), bd, customBlock);
                                         return;
@@ -793,5 +649,4 @@ public class InteractEvents implements Listener {
                     }
                 });
     }
-
 }

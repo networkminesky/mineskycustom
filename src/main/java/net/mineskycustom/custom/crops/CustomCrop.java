@@ -8,113 +8,144 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.type.Tripwire;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
+import java.lang.reflect.Constructor;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 public class CustomCrop {
-    public static final record CropStageProperties(int stage, boolean disabled, boolean attached, boolean powered, boolean disarmed,
-                                                   boolean east, boolean north, boolean south, boolean west) {
-        public boolean[] getDANSEWP() {
-            return new boolean[]{disarmed, attached, north, south, east, west, powered};
-        }
-    }
 
     private final String id;
-
-    private final File file;
-    private final YamlConfiguration config;
-
     private final CustomItem item;
     private final CustomItem fullItem;
+    private final Map<Integer, StageData> mainStages = new HashMap<>();
+    private final Map<Integer, StageData> upStages = new HashMap<>();
+    private int maxStage = 0;
 
-    private final @NotNull  Set<CropStageProperties> main;
-    private final @Nullable Set<CropStageProperties> up;
-
-    public CustomCrop(String plantID) {
-        File f = new File(MineSkyCustom.customPlantsFolder, plantID + ".yml");
-        YamlConfiguration cs = YamlConfiguration.loadConfiguration(f);
-
-        this.file = f;
-        this.id = plantID;
-        this.config = cs;
-
-        this.item = CustomItem.serialize(cs.getConfigurationSection("item"));
-        this.fullItem = CustomItem.serialize(cs.getConfigurationSection("full-item"));
-
-        this.main = new HashSet<>();
-
-        final ConfigurationSection main = cs.getConfigurationSection("stages");
-        if(main == null) {
-            this.up = null;
-            return;
+    public record StageData(boolean disabled, boolean attached, boolean powered, boolean disarmed,
+                            boolean north, boolean south, boolean east, boolean west) {
+        public void applyTo(Tripwire wire) {
+            wire.setAttached(attached);
+            wire.setPowered(powered);
+            wire.setDisarmed(disarmed);
+            wire.setFace(BlockFace.NORTH, north);
+            wire.setFace(BlockFace.SOUTH, south);
+            wire.setFace(BlockFace.EAST, east);
+            wire.setFace(BlockFace.WEST, west);
         }
-        initializeStage(this.main, main);
 
-        final ConfigurationSection up = cs.getConfigurationSection("up.stages");
-        if(up != null) {
-            this.up = new HashSet<>();
-            initializeStage(this.up, up);
-        } else {
-            this.up = null;
+        public boolean matches(Block block) {
+            if (disabled) {
+                return block.getType() == Material.AIR;
+            }
+            if (block.getType() != Material.TRIPWIRE) {
+                return false;
+            }
+            if (!(block.getBlockData() instanceof Tripwire wire)) {
+                return false;
+            }
+            return wire.isAttached() == attached &&
+                    wire.isPowered() == powered &&
+                    wire.isDisarmed() == disarmed &&
+                    wire.hasFace(BlockFace.NORTH) == north &&
+                    wire.hasFace(BlockFace.SOUTH) == south &&
+                    wire.hasFace(BlockFace.EAST) == east &&
+                    wire.hasFace(BlockFace.WEST) == west;
         }
-    }
 
-    public void initializeStage(Set<CropStageProperties> list, final @NotNull ConfigurationSection stages) {
-        for (String key : stages.getKeys(false)) {
-            final ConfigurationSection stageSection = stages.getConfigurationSection(key);
-            if (stageSection == null)
-                continue;
-
-            int id = Integer.parseInt(key);
-
-            list.add(new CropStageProperties(
-                    id,
-                    stageSection.getBoolean("disabled"),
-                    stageSection.getBoolean("attached"), stageSection.getBoolean("powered"), stageSection.getBoolean("disarmed"),
-                    stageSection.getBoolean("east"), stageSection.getBoolean("north"), stageSection.getBoolean("south"),
-                    stageSection.getBoolean("west")
-            ));
+        public static StageData fromConfig(ConfigurationSection sec) {
+            boolean disabled = sec.getBoolean("disabled", false);
+            boolean attached = sec.getBoolean("attached", false);
+            boolean powered = sec.getBoolean("powered", false);
+            boolean disarmed = sec.getBoolean("disarmed", false);
+            boolean north = sec.getBoolean("north", false);
+            boolean south = sec.getBoolean("south", false);
+            boolean east = sec.getBoolean("east", false);
+            boolean west = sec.getBoolean("west", false);
+            return new StageData(disabled, attached, powered, disarmed, north, south, east, west);
         }
     }
 
-    public @NotNull Set<CropStageProperties> getMain() {
-        return main;
-    }
-    public @Nullable Set<CropStageProperties> getUp() {
-        return up;
+    public CustomCrop(String id) {
+        this(id, YamlConfiguration.loadConfiguration(new File(MineSkyCustom.customCropsFolder, id + ".yml")));
     }
 
-    public String getId() {return id;}
-    public File getFile() {return file;}
-    public YamlConfiguration getConfig() {return config;}
+    public CustomCrop(String id, YamlConfiguration config) {
+        this.id = id;
+        this.item = CustomItem.serialize(config.getConfigurationSection("item"));
+
+        ConfigurationSection fullSection = config.getConfigurationSection("full-item");
+        if (fullSection == null) {
+            fullSection = config.getConfigurationSection("fullItem");
+        }
+        this.fullItem = CustomItem.serialize(fullSection);
+
+        ConfigurationSection stagesSec = config.getConfigurationSection("stages");
+        if (stagesSec != null) {
+            for (String key : stagesSec.getKeys(false)) {
+                try {
+                    int stageIndex = Integer.parseInt(key);
+                    ConfigurationSection stageContent = stagesSec.getConfigurationSection(key);
+                    if (stageContent != null) {
+                        mainStages.put(stageIndex, StageData.fromConfig(stageContent));
+                        if (stageIndex > maxStage) {
+                            maxStage = stageIndex;
+                        }
+                    }
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+
+        ConfigurationSection upSec = config.getConfigurationSection("up.stages");
+        if (upSec != null) {
+            for (String key : upSec.getKeys(false)) {
+                try {
+                    int stageIndex = Integer.parseInt(key);
+                    ConfigurationSection stageContent = upSec.getConfigurationSection(key);
+                    if (stageContent != null) {
+                        upStages.put(stageIndex, StageData.fromConfig(stageContent));
+                    }
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+    }
+
+    public String getId() {
+        return id;
+    }
 
     public CustomItem getItem() {
         return item;
     }
+
     public CustomItem getFullItem() {
         return fullItem;
     }
 
-    public boolean isSame(Block t) {
-        if(t.getType() != Material.TRIPWIRE)
-            return false;
+    public Map<Integer, StageData> getMain() {
+        return Collections.unmodifiableMap(mainStages);
+    }
 
-        Tripwire wire = (Tripwire) t.getBlockData();
-        final boolean[] DANSEWP = new boolean[]{wire.isDisarmed(), wire.isAttached(), wire.hasFace(BlockFace.NORTH),
-                wire.hasFace(BlockFace.SOUTH), wire.hasFace(BlockFace.EAST), wire.hasFace(BlockFace.WEST), wire.isPowered()};
+    public Map<Integer, StageData> getUp() {
+        return Collections.unmodifiableMap(upStages);
+    }
 
-        boolean found = false;
-        for(CropStageProperties stage : this.main) {
-            if(Arrays.equals(DANSEWP, stage.getDANSEWP())) {
-                found = true;
-                break;
+    public boolean hasUp() {
+        return !upStages.isEmpty();
+    }
+
+    public int getMaxStage() {
+        return maxStage;
+    }
+
+    public int getStageFromBlock(Block block) {
+        for (Map.Entry<Integer, StageData> entry : mainStages.entrySet()) {
+            if (entry.getValue().matches(block)) {
+                return entry.getKey();
             }
         }
-        return found;
+        return -1;
     }
 }

@@ -13,6 +13,7 @@ import net.mineskycustom.custom.CustomItem;
 import net.mineskycustom.custom.CustomObject;
 import net.mineskycustom.custom.blocks.CustomBlock;
 import net.mineskycustom.custom.blocks.CustomBlockProperties;
+import net.mineskycustom.custom.crops.CustomCrop;
 import net.mineskycustom.custom.HardnessResult;
 import net.mineskycustom.custom.plants.CustomPlant;
 import net.mineskycustom.utils.Utils;
@@ -41,26 +42,24 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class BlockHandler {
 
     public static String machineFormatter(Block b) {
-        return b.getWorld().getName()+ " "+b.getX() + " "+b.getY()+" "+b.getZ();
+        return b.getWorld().getName() + " " + b.getX() + " " + b.getY() + " " + b.getZ();
     }
 
     public static ArrayList<UUID> hasblocksregistered = new ArrayList<>();
     public static HashMap<Block, ScheduledTask> BLOCKS = new HashMap<>();
-
     public static Set<UUID> breakingWood = new HashSet<>();
+    public static final float fakeSoundVolume = 0.3F;
 
     public static void placeCustomBlock(Player placer, CustomBlock cb, Block origin, Block placehere, ItemStack it, EquipmentSlot eq) {
         BlockPlaceEvent ev = new BlockPlaceEvent(placehere, origin.getState(), origin, it, placer, false, eq);
         Bukkit.getPluginManager().callEvent(ev);
-        if(ev.isCancelled())
-            return;
+        if (ev.isCancelled()) return;
 
-        if(!origin.getWorld().getNearbyEntities(origin.getLocation().add(0.5, 0.5, 0.5), 0.5D, 0.5D, 0.5D).isEmpty())
-            return;
+        if (!origin.getWorld().getNearbyEntities(origin.getLocation().add(0.5, 0.5, 0.5), 0.5D, 0.5D, 0.5D).isEmpty()) return;
 
-        NoteBlock nb = (NoteBlock)Material.NOTE_BLOCK.createBlockData();
+        NoteBlock nb = (NoteBlock) Material.NOTE_BLOCK.createBlockData();
 
-        if(cb.getOrientedValues() != null) {
+        if (cb.getOrientedValues() != null) {
             CustomBlock.OrientedValues oriented = cb.getOrientedValues();
             BlockFace opposite = placer.getFacing().getOppositeFace();
 
@@ -74,12 +73,12 @@ public class BlockHandler {
             nb.setNote(new Note(value.note()));
             nb.setInstrument(InstrumentConverter.fromMinecraft(value.instrument()));
 
-            if(value.fakeBlocks().size() >= 3) {
+            if (value.fakeBlocks().size() >= 3) {
                 final Location relative = placehere.getLocation().clone()
                         .add(value.fakeBlocks().get(0), value.fakeBlocks().get(1), value.fakeBlocks().get(2));
 
-                if(!placehere.getWorld().getType(relative).isAir()
-                || !placehere.getWorld().getNearbyEntities(
+                if (!placehere.getWorld().getType(relative).isAir()
+                        || !placehere.getWorld().getNearbyEntities(
                         relative.clone().add(0.5, 0.5, 0.5), 0.5, 0.5, 0.5).isEmpty()) {
                     return;
                 }
@@ -92,14 +91,14 @@ public class BlockHandler {
         }
 
         placehere.setBlockData(nb);
-        placehere.getWorld().playSound(placehere.getLocation(), cb.getProperties().getSound()+".place", 1, 0.8F);
+        placehere.getWorld().playSound(placehere.getLocation(), cb.getProperties().getSound() + ".place", 1, 0.8F);
 
-        if(placer.getGameMode() == GameMode.SURVIVAL || placer.getGameMode() == GameMode.ADVENTURE) {
-            it.setAmount(it.getAmount()-1);
+        if (placer.getGameMode() == GameMode.SURVIVAL || placer.getGameMode() == GameMode.ADVENTURE) {
+            it.setAmount(it.getAmount() - 1);
             placer.getInventory().setItem(eq, it);
         }
 
-        if(cb.isMachine()) {
+        if (cb.isMachine()) {
             MachineHandler.logMachine(cb, placehere, placer);
         }
     }
@@ -117,38 +116,35 @@ public class BlockHandler {
     public static void placeCustomPlant(Player placer, CustomPlant cb, Block origin, Block placehere, ItemStack it, EquipmentSlot eq) {
         BlockPlaceEvent ev = new BlockPlaceEvent(placehere, origin.getState(), origin, it, placer, false, eq);
         Bukkit.getPluginManager().callEvent(ev);
-        if(ev.isCancelled())
-            return;
+        if (ev.isCancelled()) return;
 
-        /*if(origin.getWorld().getNearbyEntities(origin.getLocation().add(0.5, 0.5, 0.5), 0.5D, 0.5D, 0.5D).size() > 0)
-            return;*/
-
-        Tripwire wire = (Tripwire)Material.TRIPWIRE.createBlockData();
+        Tripwire wire = (Tripwire) Material.TRIPWIRE.createBlockData();
         modifyTripwire(wire, cb);
 
         placehere.setBlockData(wire, false);
-        placehere.getWorld().playSound(placehere.getLocation(), cb.getPlantProperties().getSound()+".place", 1,
+        placehere.getWorld().playSound(placehere.getLocation(), cb.getPlantProperties().getSound() + ".place", 1,
                 cb.getPlantProperties().getSoundPitch());
 
         armSwingAnimation(placer);
 
-        if(placer.getGameMode() == GameMode.SURVIVAL || placer.getGameMode() == GameMode.ADVENTURE) {
-            it.setAmount(it.getAmount()-1);
+        if (placer.getGameMode() == GameMode.SURVIVAL || placer.getGameMode() == GameMode.ADVENTURE) {
+            it.setAmount(it.getAmount() - 1);
             placer.getInventory().setItem(eq, it);
         }
     }
 
     public static void armSwingAnimation(Player p) {
+        if (p == null) return;
         ClientboundAnimatePacket animation = new ClientboundAnimatePacket(((CraftPlayer) p).getHandle(), 0);
-        for(Player bs : Bukkit.getOnlinePlayers()) {
+        for (Player bs : Bukkit.getOnlinePlayers()) {
             ((CraftPlayer) bs).getHandle().connection.send(animation);
         }
     }
 
     public static void cancelBreaking(Player p, Block bd) {
-        if(BlockHandler.BLOCKS.containsKey(bd)) {
+        if (BlockHandler.BLOCKS.containsKey(bd)) {
             BlockHandler.BLOCKS.get(bd).cancel();
-            if(!bd.getType().isAir()) {
+            if (!bd.getType().isAir()) {
                 BlockPos bp = new BlockPos(bd.getX(), bd.getY(), bd.getZ());
                 ClientboundBlockDestructionPacket packet = new ClientboundBlockDestructionPacket(0, bp, -1);
                 for (Player bs : Bukkit.getOnlinePlayers()) {
@@ -166,49 +162,43 @@ public class BlockHandler {
 
         List<String> tools = cb.getProperties().getTools();
 
-        if(it.containsEnchantment(Enchantment.EFFICIENCY)) {
+        if (it.containsEnchantment(Enchantment.EFFICIENCY)) {
             int level = it.getEnchantmentLevel(Enchantment.EFFICIENCY);
             dh = dh - level;
         }
-        if(p.hasPotionEffect(PotionEffectType.HASTE)) {
+        if (p.hasPotionEffect(PotionEffectType.HASTE)) {
             int level = p.getPotionEffect(PotionEffectType.HASTE).getAmplifier();
             dh = dh - level * 2;
         }
 
         boolean atLeastUsingRightTool = false;
-        for(String s : tools) {
-            if(s.equals("*") || s.equalsIgnoreCase(itt.name())) {
+        for (String s : tools) {
+            if (s.equals("*") || s.equalsIgnoreCase(itt.name())) {
                 atLeastUsingRightTool = true;
-                switch(baseMaterial) {
+                switch (baseMaterial) {
                     case "WOODEN":
-                        return new HardnessResult(dh-6, true);
+                        return new HardnessResult(dh - 6, true);
                     case "STONE":
-                        return new HardnessResult(dh-13, true);
+                        return new HardnessResult(dh - 13, true);
                     case "IRON":
-                        return new HardnessResult(dh-17, true);
+                        return new HardnessResult(dh - 17, true);
                     case "DIAMOND":
-                    case "GOLDEN": {
-                        return new HardnessResult(dh-25, true);
-                    }
-                    case "NETHERITE": return new HardnessResult(dh-28, true);
+                    case "GOLDEN":
+                        return new HardnessResult(dh - 25, true);
+                    case "NETHERITE":
+                        return new HardnessResult(dh - 28, true);
                 }
             }
         }
 
-        if(m.isAir() || itt == ItemHandler.ItemType.OTHER)
-            return new HardnessResult(dh*3, atLeastUsingRightTool);
+        if (m.isAir() || itt == ItemHandler.ItemType.OTHER)
+            return new HardnessResult(dh * 3, atLeastUsingRightTool);
 
         return new HardnessResult(dh, atLeastUsingRightTool);
     }
 
     public static void breakCustomPlant(@Nullable Player p, Block bd, CustomPlant cb) {
-        /*BlockBreakEvent ev = new BlockBreakEvent(bd, p);
-        Bukkit.getPluginManager().callEvent(ev);
-        if(ev.isCancelled()) {
-            return;
-        }*/
-
-        Location l = bd.getLocation().add(0.5,0.5,0.5);
+        Location l = bd.getLocation().add(0.5, 0.5, 0.5);
 
         BlockPos bp = new BlockPos(bd.getX(), bd.getY(), bd.getZ());
         ClientboundBlockDestructionPacket packet = new ClientboundBlockDestructionPacket(0, bp, -1);
@@ -216,17 +206,14 @@ public class BlockHandler {
             ((CraftPlayer) bs).getHandle().connection.send(packet);
         }
 
-        if(p != null) {
-            if(p.getGameMode() != GameMode.CREATIVE)
-                bd.getWorld().spawnParticle(Particle.BLOCK, l, 80, 0.3, 0.3, 0.3, 1, bd.getBlockData(), true);
+        if (p != null && p.getGameMode() != GameMode.CREATIVE) {
+            bd.getWorld().spawnParticle(Particle.BLOCK, l, 80, 0.3, 0.3, 0.3, 1, bd.getBlockData(), true);
         }
 
-        bd.getWorld().playSound(l, cb.getPlantProperties().getSound()+".break", 1, cb.getPlantProperties().getSoundPitch());
-
+        bd.getWorld().playSound(l, cb.getPlantProperties().getSound() + ".break", 1, cb.getPlantProperties().getSoundPitch());
         bd.setType(Material.AIR, false);
 
-        if(p != null && p.getGameMode() == GameMode.CREATIVE)
-            return;
+        if (p != null && p.getGameMode() == GameMode.CREATIVE) return;
 
         bd.getWorld().spawn(l, Item.class, is -> {
             is.setItemStack(cb.getItem().toSpigotItem());
@@ -235,36 +222,34 @@ public class BlockHandler {
     }
 
     public static void breakCustomBlock(@Nullable Player p, @Nullable ItemStack item, Block bd, CustomBlock cb, boolean particles, boolean shouldDrop) {
-        if(cb == null)
-            return;
+        if (cb == null) return;
 
-        if(cb.isAlt()) {
+        if (cb.isAlt()) {
             CustomBlock alt = null;
-            for(CustomBlock block : MineSkyCustom.REGISTERED_BLOCKS) {
-                if(block.getId().equalsIgnoreCase(cb.getIdWithoutAlt())) {
+            for (CustomBlock block : MineSkyCustom.REGISTERED_BLOCKS) {
+                if (block.getId().equalsIgnoreCase(cb.getIdWithoutAlt())) {
                     alt = block;
                     break;
                 }
             }
 
-            if(alt != null) {
-                if(p != null)
+            if (alt != null) {
+                if (p != null) {
                     p.sendMessage(Component.text("Um erro ocorreu ao quebrar esse bloco.").color(NamedTextColor.RED));
+                }
                 return;
             }
         }
 
-        if(p != null) {
+        if (p != null) {
             BlockBreakEvent ev = new BlockBreakEvent(bd, p);
             ev.setDropItems(false);
             Bukkit.getPluginManager().callEvent(ev);
-            if (ev.isCancelled()) {
-                return;
-            }
+            if (ev.isCancelled()) return;
             ev.setDropItems(false);
         }
 
-        Location l = bd.getLocation().add(0.5,0.5,0.5);
+        Location l = bd.getLocation().add(0.5, 0.5, 0.5);
 
         BlockPos bp = new BlockPos(bd.getX(), bd.getY(), bd.getZ());
         ClientboundBlockDestructionPacket packet = new ClientboundBlockDestructionPacket(0, bp, -1);
@@ -272,27 +257,26 @@ public class BlockHandler {
             ((CraftPlayer) bs).getHandle().connection.send(packet);
         }
 
-        if(particles)
-            bd.getWorld().spawnParticle(Particle.BLOCK, l,
-                    80, 0.3, 0.3, 0.3, 1, bd.getBlockData(), true);
+        if (particles) {
+            bd.getWorld().spawnParticle(Particle.BLOCK, l, 80, 0.3, 0.3, 0.3, 1, bd.getBlockData(), true);
+        }
 
-        if(cb.isMachine()) {
+        if (cb.isMachine()) {
             String formatter = machineFormatter(bd);
             try {
                 if (cb.getMachine().isInventoryEnabled()) {
                     for (String s : MineSkyCustom.data.getConfigurationSection(formatter + ".inventory").getKeys(false)) {
                         String base64 = MineSkyCustom.data.getString(formatter + ".inventory." + s.trim());
-                        if(base64 == null || base64.trim().isEmpty()) continue;
-                        // p.sendMessage(base64 + " | "+s);
+                        if (base64 == null || base64.trim().isEmpty()) continue;
                         ItemStack it = Utils.itemStackFromBase64(base64);
-                        if(it == null || it.getType().isAir()) continue;
+                        if (it == null || it.getType().isAir()) continue;
                         bd.getWorld().spawn(l, Item.class, is -> {
                             is.setItemStack(it);
                             is.setPickupDelay(15);
                         });
                     }
                 }
-            } catch(Exception ex) {
+            } catch (Exception ex) {
                 ex.printStackTrace();
                 return;
             }
@@ -301,13 +285,13 @@ public class BlockHandler {
             MachineHandler.saveData();
         }
 
-        if(shouldDrop) {
+        if (shouldDrop) {
             bd.getWorld().spawn(l, Item.class, is -> {
                 if (cb.getGemItem() != null && item != null && item.getEnchantmentLevel(Enchantment.SILK_TOUCH) == 0) {
                     int level = item.getEnchantmentLevel(Enchantment.FORTUNE);
                     int amount = 1;
 
-                    if (level > 0) { // simulates fortune
+                    if (level > 0) {
                         int roll = java.util.concurrent.ThreadLocalRandom.current().nextInt(level + 2);
                         int bonus = Math.max(0, roll - 1);
                         amount += bonus;
@@ -321,36 +305,30 @@ public class BlockHandler {
             });
         }
 
-        bd.getWorld().playSound(l, cb.getProperties().getSound()+".break", 1, 0.8f);
+        bd.getWorld().playSound(l, cb.getProperties().getSound() + ".break", 1, 0.8f);
         bd.setType(Material.AIR);
 
         breakOrientedValues(cb, bd, bd.getLocation().clone());
     }
 
     public static void breakOrientedValues(final CustomBlock cb, final Block bd, final Location origin) {
-        if(cb.getOrientedValues() == null)
-            return;
+        if (cb.getOrientedValues() == null) return;
 
         final CustomBlock.OrientedValues values = cb.getOrientedValues();
 
         CustomBlock.OrientedValue value = null;
-        for(CustomBlock.OrientedValue find : values.values()) {
-            if(find.note() == cb.getNote()
-                    && find.instrument().equalsIgnoreCase(cb.getInstrument())) {
+        for (CustomBlock.OrientedValue find : values.values()) {
+            if (find.note() == cb.getNote() && find.instrument().equalsIgnoreCase(cb.getInstrument())) {
                 value = find;
                 break;
             }
         }
 
-        if(value == null)
-            return;
-
-        if(value.fakeBlocks().size() < 3)
-            return;
+        if (value == null || value.fakeBlocks().size() < 3) return;
 
         final Location barrier = origin.add(value.fakeBlocks().get(0), value.fakeBlocks().get(1), value.fakeBlocks().get(2));
         Bukkit.getRegionScheduler().run(MineSkyCustom.getInstance(), barrier, (task) -> {
-            if(origin.getWorld().getType(barrier) == Material.BARRIER) {
+            if (origin.getWorld().getType(barrier) == Material.BARRIER) {
                 origin.getWorld().setType(barrier, Material.AIR);
                 origin.getWorld().spawnParticle(Particle.BLOCK, barrier, 80, 0.3, 0.3, 0.3, 1, bd.getBlockData(), true);
             }
@@ -365,13 +343,10 @@ public class BlockHandler {
         return block.getType() == Material.NOTE_BLOCK || block.getType() == Material.TRIPWIRE;
     }
 
-    public static final float fakeSoundVolume = 0.3F;
-
     public static void playerBreakingWood(Player p, final Block origin) {
         final UUID uuid = p.getUniqueId();
 
-        if(breakingWood.contains(uuid))
-            return;
+        if (breakingWood.contains(uuid)) return;
 
         breakingWood.add(uuid);
 
@@ -380,7 +355,7 @@ public class BlockHandler {
 
             @Override
             public void accept(ScheduledTask task) {
-                if(origin.getType().isAir() || n >= 100 || !p.isOnline() || p.isDead() || !breakingWood.contains(uuid)) {
+                if (origin.getType().isAir() || n >= 100 || !p.isOnline() || p.isDead() || !breakingWood.contains(uuid)) {
                     task.cancel();
                     breakingWood.remove(uuid);
                     return;
@@ -394,7 +369,6 @@ public class BlockHandler {
                 }
 
                 p.playSound(p, "minesky.replacement.block.wood.hit", fakeSoundVolume, 0);
-
                 n++;
             }
         }, 1, 4);
@@ -417,17 +391,16 @@ public class BlockHandler {
                 return;
             }
 
-            if (p.getLocation().distanceSquared(originLocation) > 36.0) { // 6 * 6 = 36
+            if (p.getLocation().distanceSquared(originLocation) > 36.0) {
                 cancelBreaking(p, origin);
                 task.cancel();
                 return;
             }
 
-            float f = ((float) n.get() / (float) result.getHardness()) * (float) 1;
+            float f = ((float) n.get() / (float) result.hardness()) * (float) 1;
             int stage = (int) (f * 10.0f);
 
-            if (soundN.get() == 4)
-                soundN.set(0);
+            if (soundN.get() == 4) soundN.set(0);
 
             if (soundN.get() == 0) {
                 p.playSound(originLocation, cb.getProperties().getSound() + ".hit", 0.4f, 0);
@@ -444,8 +417,8 @@ public class BlockHandler {
                 breaktime.incrementAndGet();
             }
 
-            if (breakT == 12 || result.getHardness() <= 0) {
-                breakCustomBlock(p, item, origin, cb, true, result.isUsingRightTool());
+            if (breakT == 12 || result.hardness() <= 0) {
+                breakCustomBlock(p, item, origin, cb, true, result.usingRightTool());
                 task.cancel();
                 return;
             }
@@ -464,19 +437,17 @@ public class BlockHandler {
         BLOCKS.put(origin, b);
     }
 
-    public static record BlockEntry(CustomBlock customBlock, Block block) {}
+    public record BlockEntry(CustomBlock customBlock, Block block) {}
 
     private static @Nullable BlockEntry checkRelativeFromFake(Location origin, Block barrier, Block block) {
-        if(block.getType() != Material.NOTE_BLOCK)
-            return null;
+        if (block.getType() != Material.NOTE_BLOCK) return null;
 
         CustomBlock custom = getCustomBlock((NoteBlock) block.getBlockData());
-        if(custom == null || custom.getOrientedValues() == null)
-            return null;
+        if (custom == null || custom.getOrientedValues() == null) return null;
 
-        for(CustomBlock.OrientedValue value : custom.getOrientedValues().values()) {
+        for (CustomBlock.OrientedValue value : custom.getOrientedValues().values()) {
             final List<Integer> fakes = value.fakeBlocks();
-            if(fakes.size() >= 3 || origin.clone().add(fakes.get(0), fakes.get(1), fakes.get(2)).equals(block.getLocation())) {
+            if (fakes.size() >= 3 || origin.clone().add(fakes.get(0), fakes.get(1), fakes.get(2)).equals(block.getLocation())) {
                 return new BlockEntry(custom, block);
             }
         }
@@ -485,22 +456,16 @@ public class BlockHandler {
     }
 
     public static @Nullable BlockEntry findCustomBlockFromFake(Location origin, Block barrier) {
-        if(barrier.getType() != Material.BARRIER)
-            return null;
+        if (barrier.getType() != Material.BARRIER) return null;
 
         BlockEntry block = checkRelativeFromFake(origin, barrier, barrier.getRelative(BlockFace.WEST));
-        if(block == null)
-            block = checkRelativeFromFake(origin, barrier, barrier.getRelative(BlockFace.EAST));
-        if(block == null)
-            block = checkRelativeFromFake(origin, barrier, barrier.getRelative(BlockFace.SOUTH));
-        if(block == null)
-            block = checkRelativeFromFake(origin, barrier, barrier.getRelative(BlockFace.NORTH));
+        if (block == null) block = checkRelativeFromFake(origin, barrier, barrier.getRelative(BlockFace.EAST));
+        if (block == null) block = checkRelativeFromFake(origin, barrier, barrier.getRelative(BlockFace.SOUTH));
+        if (block == null) block = checkRelativeFromFake(origin, barrier, barrier.getRelative(BlockFace.NORTH));
 
         return block;
     }
 
-    // 120 = ADICIONAR BLOCO
-    // 121 = REGISTRAR OS BLOCOS
     private static void sendAddBlockPacket(Player p, String s, int i) {
         ByteArrayDataOutput out = ByteStreams.newDataOutput();
         out.writeInt(i);
@@ -509,18 +474,17 @@ public class BlockHandler {
     }
 
     public static void loadBlocksToMineSkyMod(Player p) {
-        if(hasblocksregistered.contains(p.getUniqueId()))
-            return;
+        if (hasblocksregistered.contains(p.getUniqueId())) return;
 
         int size = 0;
         for (CustomBlock cb : MineSkyCustom.REGISTERED_BLOCKS) {
-            if(!cb.isAlt())
-                size++;
+            if (!cb.isAlt()) size++;
         }
 
         final int sized = size;
         new BukkitRunnable() {
             int n = 0;
+
             @Override
             public void run() {
                 if (n < sized) {
@@ -539,60 +503,79 @@ public class BlockHandler {
     }
 
     public static @Nullable CustomPlant getCustomPlant(Block block) {
-        for(CustomPlant cb : MineSkyCustom.REGISTERED_PLANTS) {
-            if(cb.isSame(block))
-                return cb;
+        for (CustomPlant cb : MineSkyCustom.REGISTERED_PLANTS) {
+            if (cb.isSame(block)) return cb;
         }
         return null;
     }
 
     public static @Nullable CustomBlock getCustomBlock(Block block) {
         final Material material = block.getType();
-
         return (material == Material.NOTE_BLOCK ? getCustomBlock((NoteBlock) block.getBlockData()) : null);
     }
 
     public static @Nullable CustomBlock getCustomBlock(NoteBlock noteBlock) {
-        for(CustomBlock cb : MineSkyCustom.REGISTERED_BLOCKS) {
-            if(noteBlock.getNote().getId() == cb.getNote() && noteBlock.getInstrument() == InstrumentConverter.fromMinecraft(cb.getInstrument()))
-                return cb; 
+        for (CustomBlock cb : MineSkyCustom.REGISTERED_BLOCKS) {
+            if (noteBlock.getNote().getId() == cb.getNote() && noteBlock.getInstrument() == InstrumentConverter.fromMinecraft(cb.getInstrument())) {
+                return cb;
+            }
         }
         return null;
     }
 
     public static @Nullable CustomObject getCustomObjectFromItemStack(@Nullable ItemStack it) {
-        if(it == null) return null;
+        if (it == null) return null;
 
         int cmd = 0;
         final Material material = it.getType();
 
-        if(it.hasItemMeta()) {
+        if (it.hasItemMeta()) {
             ItemMeta im = it.getItemMeta();
-            if(im.hasCustomModelData())
+            if (im.hasCustomModelData()) {
                 cmd = im.getCustomModelData();
-        }
-
-        for(CustomBlock cb : MineSkyCustom.REGISTERED_BLOCKS) {
-            final CustomItem item = cb.getItem();
-            if(!item.isMineSkyItem()) {
-                if(item.model() == cmd && material == item.spigotMaterial())
-                    return new CustomObject(cb);
-            } else {
-                final net.mineskyitems.entities.item.Item custom = net.mineskyitems.entities.item.ItemHandler.getItemById(item.mineskyItemId());
-                if(custom != null && custom.buildStack().isSimilar(it))
-                    return new CustomObject(cb);
             }
         }
 
-        for(CustomPlant cp : MineSkyCustom.REGISTERED_PLANTS) {
-            final CustomItem item = cp.getItem();
-            if(!item.isMineSkyItem()) {
-                if(item.model() == cmd && material == item.spigotMaterial())
-                    return new CustomObject(cp);
+        for (CustomBlock cb : MineSkyCustom.REGISTERED_BLOCKS) {
+            final CustomItem item = cb.getItem();
+            if (!item.isMineSkyItem()) {
+                if (item.model() == cmd && material == item.spigotMaterial()) {
+                    return new CustomObject(cb);
+                }
             } else {
                 final net.mineskyitems.entities.item.Item custom = net.mineskyitems.entities.item.ItemHandler.getItemById(item.mineskyItemId());
-                if(custom != null && custom.buildStack().isSimilar(it))
+                if (custom != null && custom.buildStack().isSimilar(it)) {
+                    return new CustomObject(cb);
+                }
+            }
+        }
+
+        for (CustomPlant cp : MineSkyCustom.REGISTERED_PLANTS) {
+            final CustomItem item = cp.getItem();
+            if (!item.isMineSkyItem()) {
+                if (item.model() == cmd && material == item.spigotMaterial()) {
                     return new CustomObject(cp);
+                }
+            } else {
+                final net.mineskyitems.entities.item.Item custom = net.mineskyitems.entities.item.ItemHandler.getItemById(item.mineskyItemId());
+                if (custom != null && custom.buildStack().isSimilar(it)) {
+                    return new CustomObject(cp);
+                }
+            }
+        }
+
+        for (CustomCrop cc : MineSkyCustom.REGISTERED_CROPS) {
+            final CustomItem item = cc.getItem();
+            if (item == null) continue;
+            if (!item.isMineSkyItem()) {
+                if (item.model() == cmd && material == item.spigotMaterial()) {
+                    return new CustomObject(cc);
+                }
+            } else {
+                final net.mineskyitems.entities.item.Item custom = net.mineskyitems.entities.item.ItemHandler.getItemById(item.mineskyItemId());
+                if (custom != null && custom.buildStack().isSimilar(it)) {
+                    return new CustomObject(cc);
+                }
             }
         }
 
