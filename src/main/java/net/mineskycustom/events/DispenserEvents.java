@@ -41,6 +41,9 @@ public class DispenserEvents implements Listener {
 
         if (b.getType() != Material.DISPENSER) return;
 
+        if(hasVanilla(stack))
+            return;
+
         if (!processing.add(b.getLocation())) {
             e.setCancelled(true);
             return;
@@ -172,5 +175,13 @@ public class DispenserEvents implements Listener {
         } finally {
             processing.remove(b.getLocation());
         }
+    }
+
+    public static boolean hasVanilla(final ItemStack stack) {
+        final Material type = stack.getType();
+        final String name = type.name();
+        return type == Material.TNT || name.contains("MINECART") || name.contains("SHULKER") || name.contains("ARMOR")
+                || type == Material.ENDER_PEARL || type == Material.WIND_CHARGE || name.contains("SPAWN_EGG") || name.contains("BUCKET")
+                || name.contains("FLINT") || name.contains("BOTTLE");
     }
 }
