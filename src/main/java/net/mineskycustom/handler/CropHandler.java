@@ -316,6 +316,12 @@ public class CropHandler {
                         }
                         ItemStack dropFruit = crop.getFullItem().toSpigotItem(fruitAmount);
                         baseBlock.getWorld().spawn(dropLoc, Item.class, is -> is.setItemStack(dropFruit));
+
+                        if(crop.getRareFullItem() != null
+                        && ThreadLocalRandom.current().nextDouble() <= crop.getRareItemChance()) {
+                            ItemStack dropRareFruit = crop.getRareFullItem().toSpigotItem(1);
+                            baseBlock.getWorld().spawn(dropLoc, Item.class, is -> is.setItemStack(dropRareFruit));
+                        }
                     }
                     if (crop.getItem() != null) {
                         int seedBonus = (fortuneLevel > 0) ? ThreadLocalRandom.current().nextInt(fortuneLevel + 1) : 0;
@@ -366,6 +372,12 @@ public class CropHandler {
                         }
                         ItemStack dropFruit = unloggedCrop.getFullItem().toSpigotItem(fruitAmount);
                         block.getWorld().spawn(dropLoc, Item.class, is -> is.setItemStack(dropFruit));
+
+                        if(unloggedCrop.getRareFullItem() != null
+                                && ThreadLocalRandom.current().nextDouble() <= unloggedCrop.getRareItemChance()) {
+                            ItemStack dropRareFruit = unloggedCrop.getRareFullItem().toSpigotItem(1);
+                            baseBlock.getWorld().spawn(dropLoc, Item.class, is -> is.setItemStack(dropRareFruit));
+                        }
                     }
                     if (unloggedCrop.getItem() != null) {
                         int seedBonus = (fortuneLevel > 0) ? ThreadLocalRandom.current().nextInt(fortuneLevel + 1) : 0;

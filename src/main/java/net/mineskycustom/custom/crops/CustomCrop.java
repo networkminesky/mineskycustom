@@ -20,6 +20,10 @@ public class CustomCrop {
     private final String id;
     private final CustomItem item;
     private final CustomItem fullItem;
+
+    private final double rareItemChance;
+    private final CustomItem rareFullItem;
+
     private final Map<Integer, StageData> mainStages = new HashMap<>();
     private final Map<Integer, StageData> upStages = new HashMap<>();
     private int maxStage = 0;
@@ -82,6 +86,13 @@ public class CustomCrop {
         }
         this.fullItem = CustomItem.serialize(fullSection);
 
+        ConfigurationSection rareSection = config.getConfigurationSection("rare-full-item");
+        if (rareSection == null) {
+            rareSection = config.getConfigurationSection("rareFullItem");
+        }
+        this.rareItemChance = (rareSection != null) ? rareSection.getDouble("chance", 0.02) : 0.02;
+        this.rareFullItem = CustomItem.serialize(rareSection);
+
         ConfigurationSection stagesSec = config.getConfigurationSection("stages");
         if (stagesSec != null) {
             for (String key : stagesSec.getKeys(false)) {
@@ -120,8 +131,16 @@ public class CustomCrop {
         return item;
     }
 
+    public double getRareItemChance() {
+        return rareItemChance;
+    }
+
     public CustomItem getFullItem() {
         return fullItem;
+    }
+
+    public CustomItem getRareFullItem() {
+        return rareFullItem;
     }
 
     public Map<Integer, StageData> getMain() {

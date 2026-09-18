@@ -22,6 +22,7 @@ import net.mineskycustom.handler.ActionHandler;
 import net.mineskycustom.handler.BlockHandler;
 import net.mineskycustom.handler.CropHandler;
 import net.mineskycustom.utils.Utils;
+import net.mineskyitems.entities.item.ItemHandler;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
@@ -51,6 +52,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class InteractEvents implements Listener {
 
@@ -223,12 +225,57 @@ public class InteractEvents implements Listener {
         }
     }
 
+    public static void generateFruit(Block b) {
+        if (ThreadLocalRandom.current().nextInt(100) != 0)
+            return;
+
+        String fruitId = switch (b.getType()) {
+            case BIRCH_LEAVES -> "laranja";
+            case JUNGLE_LEAVES -> "banana";
+            case ACACIA_LEAVES -> "limao";
+            case MANGROVE_LEAVES -> "coco";
+            default -> "";
+        };
+
+        if(fruitId.isEmpty())
+            return;
+
+        net.mineskyitems.entities.item.Item item = ItemHandler.getItemById(fruitId);
+        if(item != null) {
+            b.getWorld().playSound(b.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.5f, 0.8f);
+            b.getWorld().spawn(b.getLocation().clone().add(0.5, 0.5, 0.5), Item.class, stack -> {
+                stack.setItemStack(item.buildStack());
+                stack.setPickupDelay(15);
+            });
+        }
+    }
+
+    @EventHandler
+    public void onBlockLoot(BlockDispenseLootEvent event) {
+        if (event.getBlock().getType().name().endsWith("_LEAVES")) {
+            event.getDispensedLoot().removeIf(item -> item.getType() == Material.APPLE);
+        }
+    }
+
+    @EventHandler
+    public void onDecay(LeavesDecayEvent e) {
+        if(e.isCancelled())
+            return;
+
+        final Block b = e.getBlock();
+        generateFruit(b);
+    }
+
     @EventHandler
     public void onBreak(BlockBreakEvent e) {
         final Block b = e.getBlock();
         final Player p = e.getPlayer();
 
         if (e.isCancelled()) return;
+
+        if(b.getType().name().contains("LEAVES")) {
+            generateFruit(b);
+        }
 
         boolean canDrop = e.isDropItems() && (p == null || p.getGameMode() != GameMode.CREATIVE);
 
