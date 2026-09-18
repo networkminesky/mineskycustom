@@ -266,7 +266,7 @@ public class InteractEvents implements Listener {
         generateFruit(b);
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onBreak(BlockBreakEvent e) {
         final Block b = e.getBlock();
         final Player p = e.getPlayer();
@@ -552,6 +552,9 @@ public class InteractEvents implements Listener {
         if (hand != EquipmentSlot.HAND) return;
 
         if (action == Action.RIGHT_CLICK_BLOCK) {
+            if(e.isCancelled())
+                return;
+
             if (clickedBlock.getType() == Material.TRIPWIRE && item != null && item.getType().name().endsWith("BUCKET") && item.getType() != Material.BUCKET) {
                 if (!CropHandler.breakCrop(null, clickedBlock, true)) {
                     CustomPlant plant = BlockHandler.getCustomPlant(clickedBlock);
