@@ -330,7 +330,7 @@ public class CropHandler {
                         baseBlock.getWorld().spawn(dropLoc, Item.class, is -> is.setItemStack(dropSeed));
                     }
 
-                    AuraHook.giveCropXP(player, crop);
+                    AuraHook.giveCropXP(player, crop, block);
                 } else if (crop.getItem() != null) {
                     ItemStack dropSeed = crop.getItem().toSpigotItem(1);
                     baseBlock.getWorld().spawn(dropLoc, Item.class, is -> is.setItemStack(dropSeed));

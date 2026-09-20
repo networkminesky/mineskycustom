@@ -11,6 +11,7 @@ public class CustomBlockProperties {
     private final boolean canLight;
     private final int lightlevel;
     private final boolean haveCustomPredef;
+    private final boolean ore;
     private String customPreDef;
     private final String action;
     private List<String> tools;
@@ -26,6 +27,8 @@ public class CustomBlockProperties {
         if(canLight)
             this.lightlevel = config.getInt("properties.light");
         else this.lightlevel = -1;
+
+        this.ore = config.getBoolean("properties.ore", false);
 
         this.haveCustomPredef = config.contains("properties.type.predef");
         this.action = config.contains("properties.action") ? config.getString("properties.action") : "";
@@ -53,6 +56,10 @@ public class CustomBlockProperties {
             this.customPreDef = "CUSTOM";
             this.tools = config.getStringList("properties.tools");
         }
+    }
+
+    public boolean isOre() {
+        return this.ore;
     }
 
     public CustomBlock getCustomBlock() {

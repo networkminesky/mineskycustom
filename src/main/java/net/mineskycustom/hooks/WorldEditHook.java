@@ -10,6 +10,7 @@ import com.sk89q.worldedit.world.block.BlockType;
 import com.sk89q.worldedit.world.block.BlockTypes;
 import net.mineskycustom.MineSkyCustom;
 import net.mineskycustom.custom.blocks.CustomBlock;
+import net.mineskycustom.custom.crops.CustomCrop;
 import net.mineskycustom.custom.plants.CustomPlant;
 
 import java.util.ArrayList;

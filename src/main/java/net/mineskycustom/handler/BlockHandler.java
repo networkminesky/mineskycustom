@@ -2,6 +2,8 @@ package net.mineskycustom.handler;
 
 import com.google.common.io.ByteArrayDataOutput;
 import com.google.common.io.ByteStreams;
+import dev.aurelium.auraskills.api.AuraSkillsApi;
+import dev.aurelium.auraskills.api.AuraSkillsBukkit;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -16,6 +18,7 @@ import net.mineskycustom.custom.blocks.CustomBlockProperties;
 import net.mineskycustom.custom.crops.CustomCrop;
 import net.mineskycustom.custom.HardnessResult;
 import net.mineskycustom.custom.plants.CustomPlant;
+import net.mineskycustom.hooks.AuraHook;
 import net.mineskycustom.utils.Utils;
 import org.bukkit.*;
 import org.bukkit.block.Block;
@@ -101,6 +104,11 @@ public class BlockHandler {
         if (cb.isMachine()) {
             MachineHandler.logMachine(cb, placehere, placer);
         }
+
+        AuraSkillsBukkit.get().getRegions().addPlacedBlock(placehere);
+        Bukkit.getRegionScheduler().runDelayed(MineSkyCustom.getInstance(), placehere.getLocation(), (task) -> {
+            AuraSkillsBukkit.get().getRegions().addPlacedBlock(placehere);
+        }, 10);
     }
 
     public static void modifyTripwire(Tripwire wire, CustomPlant cb) {
@@ -307,6 +315,8 @@ public class BlockHandler {
 
         bd.getWorld().playSound(l, cb.getProperties().getSound() + ".break", 1, 0.8f);
         bd.setType(Material.AIR);
+
+        //AuraHook.giveOreXP(p, cb, bd);
 
         breakOrientedValues(cb, bd, bd.getLocation().clone());
     }

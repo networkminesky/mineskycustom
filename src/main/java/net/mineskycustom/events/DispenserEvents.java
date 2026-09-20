@@ -1,5 +1,7 @@
 package net.mineskycustom.events;
 
+import dev.aurelium.auraskills.api.AuraSkillsApi;
+import dev.aurelium.auraskills.api.AuraSkillsBukkit;
 import io.papermc.paper.event.block.BlockPreDispenseEvent;
 import net.mineskycustom.MineSkyCustom;
 import net.mineskycustom.custom.CustomObject;
@@ -137,6 +139,8 @@ public class DispenserEvents implements Listener {
 
             if (object != null) {
                 relative.setType(base, false);
+                AuraSkillsBukkit.get().getRegions().addPlacedBlock(relative);
+
                 BlockData baseData = base.createBlockData();
 
                 if (object.isCustomBlock()) {
@@ -168,6 +172,7 @@ public class DispenserEvents implements Listener {
                 } else {
                     relative.setType(base, true);
                 }
+                AuraSkillsBukkit.get().getRegions().addPlacedBlock(relative);
 
                 relative.getWorld().playSound(b.getLocation(), relative.getBlockSoundGroup().getPlaceSound(), 1, 0.8f);
             }

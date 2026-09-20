@@ -2,18 +2,12 @@ package net.mineskycustom.custom.blocks;
 
 import net.mineskycustom.custom.CustomItem;
 import net.mineskycustom.custom.machines.Machine;
-import net.mineskycustom.handler.InstrumentConverter;
-import org.bukkit.Material;
-import org.bukkit.block.Block;
-import org.bukkit.block.data.type.NoteBlock;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.NonNull;
 
-import java.io.File;
 import java.util.List;
 
 public class CustomBlock {
@@ -125,7 +119,7 @@ public class CustomBlock {
         return this.instrument;
     }
 
-    public CustomItem getItem() {
+    public @NonNull CustomItem getItem() {
         return this.item;
     }
 
