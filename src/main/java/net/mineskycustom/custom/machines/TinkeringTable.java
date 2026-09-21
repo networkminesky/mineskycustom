@@ -20,4 +20,5 @@ public class TinkeringTable {
             MineSkyCustom.l.severe("Método TinkeringGUI retornou erro: "+ex.getMessage());
         }
     }
+
 }
