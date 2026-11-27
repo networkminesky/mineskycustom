@@ -31,9 +31,11 @@ import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.Tag;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.components.ToolComponent;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.RayTraceResult;
@@ -162,47 +164,193 @@ public class BlockHandler {
         }
     }
 
-    public static HardnessResult calculateHardnessItem(Player p, CustomBlock cb, int dh) {
-        ItemStack it = p.getInventory().getItemInMainHand();
-        Material m = it.getType();
-        ItemHandler.ItemType itt = ItemHandler.axeOrPickaxe(m);
-        String baseMaterial = m.name().replace("_PICKAXE", "").replace("_AXE", "").trim();
+    private static final float SPEED_TO_REDUCTION = 3.111f;
 
-        List<String> tools = cb.getProperties().getTools();
+    private static final Map<ItemHandler.ItemType, Tag<Material>> TOOL_MINEABLE_TAGS = Map.of(
+            ItemHandler.ItemType.PICKAXE, Tag.MINEABLE_PICKAXE,
+            ItemHandler.ItemType.AXE, Tag.MINEABLE_AXE
+    );
 
-        if (it.containsEnchantment(Enchantment.EFFICIENCY)) {
-            int level = it.getEnchantmentLevel(Enchantment.EFFICIENCY);
-            dh = dh - level;
+    private static boolean ruleMatchesTag(ToolComponent.ToolRule rule, Tag<Material> tag) {
+        try {
+            Object blocks = rule.serialize().get("blocks");
+            if (blocks instanceof String tagRef) {
+                return tagRef.contains(tag.getKey().getKey());
+            }
+            if (blocks instanceof List<?> list && !list.isEmpty()) {
+                Object first = list.getFirst();
+                if (first instanceof String tagRef) {
+                    return tagRef.contains(tag.getKey().getKey());
+                }
+            }
+        } catch (Exception ignored) {
         }
-        if (p.hasPotionEffect(PotionEffectType.HASTE)) {
-            int level = p.getPotionEffect(PotionEffectType.HASTE).getAmplifier();
-            dh = dh - level * 2;
+
+        for (Material block : rule.getBlocks()) {
+            if (tag.isTagged(block)) {
+                return true;
+            }
+            break;
+        }
+        return false;
+    }
+
+    private static void collectTypesFromToolRules(ToolComponent tool, Set<ItemHandler.ItemType> types) {
+        for (Map.Entry<ItemHandler.ItemType, Tag<Material>> entry : TOOL_MINEABLE_TAGS.entrySet()) {
+            for (ToolComponent.ToolRule rule : tool.getRules()) {
+                if (ruleMatchesTag(rule, entry.getValue())) {
+                    types.add(entry.getKey());
+                    break;
+                }
+            }
+        }
+    }
+
+    private static Set<ItemHandler.ItemType> resolveToolTypes(ItemStack item) {
+        EnumSet<ItemHandler.ItemType> types = EnumSet.noneOf(ItemHandler.ItemType.class);
+
+        ItemHandler.ItemType legacy = ItemHandler.axeOrPickaxe(item.getType());
+        if (legacy != ItemHandler.ItemType.OTHER) {
+            types.add(legacy);
+            return types;
         }
 
-        boolean atLeastUsingRightTool = false;
-        for (String s : tools) {
-            if (s.equals("*") || s.equalsIgnoreCase(itt.name())) {
-                atLeastUsingRightTool = true;
-                switch (baseMaterial) {
-                    case "WOODEN":
-                        return new HardnessResult(dh - 6, true);
-                    case "STONE":
-                        return new HardnessResult(dh - 13, true);
-                    case "IRON":
-                        return new HardnessResult(dh - 17, true);
-                    case "DIAMOND":
-                    case "GOLDEN":
-                        return new HardnessResult(dh - 25, true);
-                    case "NETHERITE":
-                        return new HardnessResult(dh - 28, true);
+        if (Tag.ITEMS_PICKAXES.isTagged(item.getType())) {
+            types.add(ItemHandler.ItemType.PICKAXE);
+        }
+        if (Tag.ITEMS_AXES.isTagged(item.getType())) {
+            types.add(ItemHandler.ItemType.AXE);
+        }
+
+        if (item.hasItemMeta() && item.getItemMeta().hasTool()) {
+            collectTypesFromToolRules(item.getItemMeta().getTool(), types);
+        }
+
+        return types;
+    }
+
+    private static @Nullable Tag<Material> mineableTagForTool(String tool) {
+        return switch (tool.toUpperCase()) {
+            case "PICKAXE" -> Tag.MINEABLE_PICKAXE;
+            case "AXE" -> Tag.MINEABLE_AXE;
+            case "SHOVEL" -> Tag.MINEABLE_SHOVEL;
+            case "HOE" -> Tag.MINEABLE_HOE;
+            default -> null;
+        };
+    }
+
+    private static boolean matchesRequiredTools(Set<ItemHandler.ItemType> itemTypes, List<String> requiredTools) {
+        for (String required : requiredTools) {
+            if (required.equals("*")) {
+                return true;
+            }
+            for (ItemHandler.ItemType type : itemTypes) {
+                if (required.equalsIgnoreCase(type.name())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static float speedFromRule(ToolComponent.ToolRule rule, float defaultSpeed) {
+        Float ruleSpeed = rule.getSpeed();
+        return ruleSpeed != null ? ruleSpeed : defaultSpeed;
+    }
+
+    private static float getMiningSpeedForBlock(ToolComponent tool, List<String> requiredTools) {
+        float defaultSpeed = tool.getDefaultMiningSpeed();
+
+        for (String required : requiredTools) {
+            if (required.equals("*")) {
+                continue;
+            }
+            Tag<Material> tag = mineableTagForTool(required);
+            if (tag == null) {
+                continue;
+            }
+            for (ToolComponent.ToolRule rule : tool.getRules()) {
+                if (ruleMatchesTag(rule, tag)) {
+                    return speedFromRule(rule, defaultSpeed);
                 }
             }
         }
 
-        if (m.isAir() || itt == ItemHandler.ItemType.OTHER)
-            return new HardnessResult(dh * 3, atLeastUsingRightTool);
+        float best = defaultSpeed;
+        for (ToolComponent.ToolRule rule : tool.getRules()) {
+            if (!Boolean.TRUE.equals(rule.isCorrectForDrops())) {
+                continue;
+            }
+            best = Math.max(best, speedFromRule(rule, defaultSpeed));
+        }
+        return best;
+    }
 
-        return new HardnessResult(dh, atLeastUsingRightTool);
+    private static float applyMiningSpeedModifiers(Player p, ItemStack item, float speed) {
+        if (item.containsEnchantment(Enchantment.EFFICIENCY)) {
+            int level = item.getEnchantmentLevel(Enchantment.EFFICIENCY);
+            speed += level * level + 1;
+        }
+        if (p.hasPotionEffect(PotionEffectType.HASTE)) {
+            int level = p.getPotionEffect(PotionEffectType.HASTE).getAmplifier();
+            speed *= 1.0f + 0.2f * (level + 1);
+        }
+        return speed;
+    }
+
+    private static int applyLegacyHardnessModifiers(Player p, ItemStack item, int dh) {
+        if (item.containsEnchantment(Enchantment.EFFICIENCY)) {
+            dh -= item.getEnchantmentLevel(Enchantment.EFFICIENCY);
+        }
+        if (p.hasPotionEffect(PotionEffectType.HASTE)) {
+            dh -= p.getPotionEffect(PotionEffectType.HASTE).getAmplifier() * 2;
+        }
+        return dh;
+    }
+
+    private static HardnessResult calculateWithToolComponent(Player p, ItemStack item, ToolComponent tool, int dh, boolean correctTool, List<String> requiredTools) {
+        if (!correctTool) {
+            return new HardnessResult(dh * 3, false);
+        }
+
+        float speed = applyMiningSpeedModifiers(p, item, getMiningSpeedForBlock(tool, requiredTools));
+        int reduction = Math.round(speed * SPEED_TO_REDUCTION);
+        return new HardnessResult(dh - reduction, true);
+    }
+
+    private static HardnessResult calculateLegacyHardness(ItemStack item, int dh, boolean correctTool) {
+        Material m = item.getType();
+        ItemHandler.ItemType itemType = ItemHandler.axeOrPickaxe(m);
+
+        if (!correctTool) {
+            if (m.isAir() || itemType == ItemHandler.ItemType.OTHER) {
+                return new HardnessResult(dh * 3, false);
+            }
+            return new HardnessResult(dh, false);
+        }
+
+        String baseMaterial = m.name().replace("_PICKAXE", "").replace("_AXE", "").trim();
+        return switch (baseMaterial) {
+            case "WOODEN" -> new HardnessResult(dh - 6, true);
+            case "STONE" -> new HardnessResult(dh - 13, true);
+            case "IRON" -> new HardnessResult(dh - 17, true);
+            case "DIAMOND", "GOLDEN" -> new HardnessResult(dh - 25, true);
+            case "NETHERITE" -> new HardnessResult(dh - 28, true);
+            default -> new HardnessResult(dh, true);
+        };
+    }
+
+    public static HardnessResult calculateHardnessItem(Player p, CustomBlock cb, int dh) {
+        ItemStack it = p.getInventory().getItemInMainHand();
+        List<String> tools = cb.getProperties().getTools();
+        boolean correctTool = matchesRequiredTools(resolveToolTypes(it), tools);
+
+        if (it.hasItemMeta() && it.getItemMeta().hasTool()) {
+            return calculateWithToolComponent(p, it, it.getItemMeta().getTool(), dh, correctTool, tools);
+        }
+
+        dh = applyLegacyHardnessModifiers(p, it, dh);
+        return calculateLegacyHardness(it, dh, correctTool);
     }
 
     public static void breakCustomPlant(@Nullable Player p, Block bd, CustomPlant cb) {
