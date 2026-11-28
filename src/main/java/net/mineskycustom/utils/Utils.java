@@ -1,9 +1,14 @@
 package net.mineskycustom.utils;
 
 import net.md_5.bungee.api.ChatColor;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.Vector;
 import org.bukkit.util.io.BukkitObjectInputStream;
 import org.bukkit.util.io.BukkitObjectOutputStream;
 import org.jetbrains.annotations.Nullable;
@@ -132,5 +137,30 @@ public class Utils {
             default:
                 return true;
         }
+    }
+
+    /**
+     * Folia-safe substitute for {@link Player#getTargetBlock(java.util.Set, int)} that never
+     * accesses unloaded chunks, avoiding sync chunk loads off the region thread.
+     */
+    public static @Nullable Block rayTraceLoadedSolid(Player player, int maxDistance) {
+        Location eye = player.getEyeLocation();
+        Vector direction = eye.getDirection().normalize();
+        World world = player.getWorld();
+        int steps = maxDistance * 10;
+
+        for (int i = 1; i <= steps; i++) {
+            Location check = eye.clone().add(direction.clone().multiply(i * 0.1));
+            int chunkX = check.getBlockX() >> 4;
+            int chunkZ = check.getBlockZ() >> 4;
+            if (!world.isChunkLoaded(chunkX, chunkZ)) {
+                return null;
+            }
+            Block block = check.getBlock();
+            if (!block.isPassable()) {
+                return block;
+            }
+        }
+        return null;
     }
 }

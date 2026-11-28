@@ -15,6 +15,7 @@ import net.mineskycustom.events.InventoryEvents;
 import net.mineskycustom.events.MMODCreativeTab;
 import net.mineskycustom.handler.CropHandler;
 import net.mineskycustom.hooks.WorldEditHook;
+import net.mineskycustom.utils.Utils;
 import org.bukkit.Bukkit;
 import org.bukkit.Instrument;
 import org.bukkit.Material;
@@ -218,25 +219,44 @@ public class MineSkyCustom extends JavaPlugin {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p.isDead()) continue;
 
-                p.getScheduler().run(MineSkyCustom.getInstance(), (playerTask) -> {
+                Bukkit.getRegionScheduler().run(this, p.getLocation(), (regionTask) -> {
+                    if (!p.isOnline()) return;
+
+                    boolean resetBreakSpeed = false;
                     if (p.getAttribute(Attribute.BLOCK_BREAK_SPEED).getBaseValue() == 1) {
-                        try {
-                            Block z = p.getTargetBlock(null, 5);
-                            if (z.getType() == Material.NOTE_BLOCK) {
-                                p.getAttribute(Attribute.BLOCK_BREAK_SPEED).setBaseValue(0);
-                            }
-                        } catch (Exception ignored) {}
+                        Block target = Utils.rayTraceLoadedSolid(p, 5);
+                        resetBreakSpeed = target != null && target.getType() == Material.NOTE_BLOCK;
                     }
 
-                    Block b = p.getLocation().getBlock().getRelative(BlockFace.DOWN);
-                    if (b.getType() == Material.NOTE_BLOCK && b.getBlockData() instanceof NoteBlock nb) {
+                    boolean applyJumpPad = false;
+                    int jumpPadNote = -1;
+                    Block below = p.getLocation().getBlock().getRelative(BlockFace.DOWN);
+                    if (below.getType() == Material.NOTE_BLOCK && below.getBlockData() instanceof NoteBlock nb) {
                         if (nb.getInstrument() == Instrument.BANJO) {
                             int note = nb.getNote().getId();
+                            if (note == 8 || note == 9) {
+                                applyJumpPad = true;
+                                jumpPadNote = note;
+                            }
+                        }
+                    }
+
+                    if (!resetBreakSpeed && !applyJumpPad) return;
+
+                    final boolean shouldResetBreakSpeed = resetBreakSpeed;
+                    final boolean shouldApplyJumpPad = applyJumpPad;
+                    final int note = jumpPadNote;
+                    p.getScheduler().run(this, (entityTask) -> {
+                        if (!p.isOnline()) return;
+                        if (shouldResetBreakSpeed) {
+                            p.getAttribute(Attribute.BLOCK_BREAK_SPEED).setBaseValue(0);
+                        }
+                        if (shouldApplyJumpPad) {
                             if (note == 8) p.addPotionEffect(jumpPadEffect);
                             if (note == 9) p.addPotionEffect(upgradedJumpPadEffect);
                         }
-                    }
-                }, null);
+                    }, null);
+                });
             }
         }, 10, 2);
 
